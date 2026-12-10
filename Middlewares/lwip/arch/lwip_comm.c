@@ -1,5 +1,6 @@
 
  
+#include "main.h"
 #include "lwip_comm.h"
 #include "netif/etharp.h"
 #include "lwip/dhcp.h"
@@ -16,40 +17,41 @@
 #include "FreeRTOS.h"
 #include "semphr.h"
 #include "task.h"
+#include "app_config.h"
 
 
-__lwip_dev g_lwipdev;                   /* lwip¿ØÖÆ½á¹¹Ìå */
-struct netif g_lwip_netif;              /* ¶¨ÒåÒ»¸öÈ«¾ÖµÄÍøÂç½Ó¿Ú */
+__lwip_dev g_lwipdev;                   /* lwipæ§åˆ¶ç»“æ„ä½“ */
+struct netif g_lwip_netif;              /* å®šä¹‰ä¸€ä¸ªå…¨å±€çš„ç½‘ç»œæ¥å£ */
 
 #if LWIP_DHCP
-__IO uint8_t g_lwip_dhcp_state = LWIP_DHCP_OFF;         /* DHCP×´Ì¬³õÊ¼»¯ */
+__IO uint8_t g_lwip_dhcp_state = LWIP_DHCP_OFF;         /* DHCPçŠ¶æ€åˆå§‹åŒ– */
 #endif
 
-/* LINKÏß³ÌÅäÖÃ */
-#define LWIP_LINK_TASK_PRIO             3                   /* ÈÎÎñÓÅÏÈ¼¶ */
-#define LWIP_LINK_STK_SIZE              128 * 2             /* ÈÎÎñ¶ÑÕ»´óĞ¡ */
-void lwip_link_thread( void * argument );                   /* Á´Â·Ïß³Ì */
+/* LINKçº¿ç¨‹é…ç½® */
+#define LWIP_LINK_TASK_PRIO             3                   /* ä»»åŠ¡ä¼˜å…ˆçº§ */
+#define LWIP_LINK_STK_SIZE              128 * 2             /* ä»»åŠ¡å †æ ˆå¤§å° */
+void lwip_link_thread( void * argument );                   /* é“¾è·¯çº¿ç¨‹ */
 
-/* DHCPÏß³ÌÅäÖÃ */
-#define LWIP_DHCP_TASK_PRIO             4                   /* ÈÎÎñÓÅÏÈ¼¶ */
-#define LWIP_DHCP_STK_SIZE              128 * 2             /* ÈÎÎñ¶ÑÕ»´óĞ¡ */
-void lwip_periodic_handle(void *argument);                  /* DHCPÏß³Ì */
-void lwip_link_status_updated(struct netif *netif);         /* DHCP×´Ì¬»Øµ÷º¯Êı */
+/* DHCPçº¿ç¨‹é…ç½® */
+#define LWIP_DHCP_TASK_PRIO             4                   /* ä»»åŠ¡ä¼˜å…ˆçº§ */
+#define LWIP_DHCP_STK_SIZE              128 * 2             /* ä»»åŠ¡å †æ ˆå¤§å° */
+void lwip_periodic_handle(void *argument);                  /* DHCPçº¿ç¨‹ */
+void lwip_link_status_updated(struct netif *netif);         /* DHCPçŠ¶æ€å›è°ƒå‡½æ•° */
 
 /**
- * @breif       lwip Ä¬ÈÏIPÉèÖÃ
- * @param       lwipx  : lwip¿ØÖÆ½á¹¹ÌåÖ¸Õë
- * @retval      ÎŞ
+ * @breif       lwip é»˜è®¤IPè®¾ç½®
+ * @param       lwipx  : lwipæ§åˆ¶ç»“æ„ä½“æŒ‡é’ˆ
+ * @retval      æ— 
  */
 void lwip_comm_default_ip_set(__lwip_dev *lwipx)
 {
-    /* Ä¬ÈÏÔ¶¶ËIPÎª:192.168.1.134 */
-    lwipx->remoteip[0] = 192;
-    lwipx->remoteip[1] = 168;
-    lwipx->remoteip[2] = 1;
-    lwipx->remoteip[3] = 111;
+    /* è°ƒè¯•ç”¨è¿œç«¯ä¸»æœº IPï¼ˆä¿ç•™å­—æ®µï¼Œå½“å‰æœªä½¿ç”¨ï¼‰ */
+    lwipx->remoteip[0] = APP_REMOTE_IP0;
+    lwipx->remoteip[1] = APP_REMOTE_IP1;
+    lwipx->remoteip[2] = APP_REMOTE_IP2;
+    lwipx->remoteip[3] = APP_REMOTE_IP3;
     
-    /* MACµØÖ·ÉèÖÃ */
+    /* MACåœ°å€è®¾ç½® */
     lwipx->mac[0] = 0xB8;
     lwipx->mac[1] = 0xAE;
     lwipx->mac[2] = 0x1D;
@@ -57,86 +59,108 @@ void lwip_comm_default_ip_set(__lwip_dev *lwipx)
     lwipx->mac[4] = 0x01;
     lwipx->mac[5] = 0x00;
     
-    /* Ä¬ÈÏ±¾µØIPÎª:192.168.1.30 */
-    lwipx->ip[0] = 192;
-    lwipx->ip[1] = 168;
-    lwipx->ip[2] = 1;
-    lwipx->ip[3] = 30;
-    /* Ä¬ÈÏ×ÓÍøÑÚÂë:255.255.255.0 */
-    lwipx->netmask[0] = 255;
-    lwipx->netmask[1] = 255;
-    lwipx->netmask[2] = 255;
-    lwipx->netmask[3] = 0;
+    /* é™æ€ IP åœ°å€ï¼ˆNTP æœåŠ¡å™¨å›ºå®šåœ°å€ï¼ŒæŒ‰ç°åœºç½‘ç»œä¿®æ”¹è¿™ä¸‰ç»„æ•°å­—å³å¯ï¼‰
+       é»˜è®¤: 192.168.7.10/24ï¼Œç½‘å…³ 192.168.7.1ï¼ˆç‹¬ç«‹æµ‹è¯•ç½‘æ®µï¼Œé¿å…ä¸å¸¸è§ 192.168.1.x /
+             192.168.110.x ç­‰è·¯ç”±ç½‘æ®µå†²çªï¼›ç›´è¿ PC æ—¶ç½‘å…³ä¸å­˜åœ¨ä¹Ÿä¸å½±å“æœåŠ¡ï¼‰
+       æ³¨æ„: PC ä¾§ç½‘å¡éœ€è¦é…ç½®åŒç½‘æ®µåœ°å€ï¼ˆå¦‚ 192.168.7.2/24ï¼‰ï¼Œä¸èƒ½ä¿æŒ DHCP */
+    lwipx->ip[0] = APP_STATIC_IP0;
+    lwipx->ip[1] = APP_STATIC_IP1;
+    lwipx->ip[2] = APP_STATIC_IP2;
+    lwipx->ip[3] = APP_STATIC_IP3;
+    /* é»˜è®¤å­ç½‘æ©ç :255.255.255.0 */
+    lwipx->netmask[0] = APP_STATIC_NETMASK0;
+    lwipx->netmask[1] = APP_STATIC_NETMASK1;
+    lwipx->netmask[2] = APP_STATIC_NETMASK2;
+    lwipx->netmask[3] = APP_STATIC_NETMASK3;
     
-    /* Ä¬ÈÏÍø¹Ø:192.168.1.1 */
-    lwipx->gateway[0] = 192;
-    lwipx->gateway[1] = 168;
-    lwipx->gateway[2] = 1;
-    lwipx->gateway[3] = 1;
-    lwipx->dhcpstatus = 0; /* Ã»ÓĞDHCP */
+    /* é»˜è®¤ç½‘å…³:192.168.7.1 */
+    lwipx->gateway[0] = APP_STATIC_GW0;
+    lwipx->gateway[1] = APP_STATIC_GW1;
+    lwipx->gateway[2] = APP_STATIC_GW2;
+    lwipx->gateway[3] = APP_STATIC_GW3;
+    lwipx->dhcpstatus = 0; /* åˆå§‹çŠ¶æ€ï¼šå°šæœªå†³å®š IP æ¨¡å¼ */
 }
 
 /**
- * @breif       LWIP³õÊ¼»¯(LWIPÆô¶¯µÄÊ±ºòÊ¹ÓÃ)
- * @param       ÎŞ
- * @retval      0,³É¹¦
- *              1,ÄÚ´æ´íÎó
- *              2,ÒÔÌ«ÍøĞ¾Æ¬³õÊ¼»¯Ê§°Ü
- *              3,Íø¿¨Ìí¼ÓÊ§°Ü.
+ * @breif       LWIPåˆå§‹åŒ–(LWIPå¯åŠ¨çš„æ—¶å€™ä½¿ç”¨)
+ * @param       æ— 
+ * @retval      0,æˆåŠŸ
+ *              1,å†…å­˜é”™è¯¯
+ *              2,ä»¥å¤ªç½‘èŠ¯ç‰‡åˆå§‹åŒ–å¤±è´¥
+ *              3,ç½‘å¡æ·»åŠ å¤±è´¥.
  */
 uint8_t lwip_comm_init(void)
 {
     uint8_t retry = 0;
-    struct netif *netif_init_flag;              /* µ÷ÓÃnetif_add()º¯ÊıÊ±µÄ·µ»ØÖµ,ÓÃÓÚÅĞ¶ÏÍøÂç³õÊ¼»¯ÊÇ·ñ³É¹¦ */
-    ip_addr_t ipaddr;                           /* ipµØÖ· */
-    ip_addr_t netmask;                          /* ×ÓÍøÑÚÂë */
-    ip_addr_t gw;                               /* Ä¬ÈÏÍø¹Ø */
+    struct netif *netif_init_flag;              /* è°ƒç”¨netif_add()å‡½æ•°æ—¶çš„è¿”å›å€¼,ç”¨äºåˆ¤æ–­ç½‘ç»œåˆå§‹åŒ–æ˜¯å¦æˆåŠŸ */
+    ip_addr_t ipaddr;                           /* ipåœ°å€ */
+    ip_addr_t netmask;                          /* å­ç½‘æ©ç  */
+    ip_addr_t gw;                               /* é»˜è®¤ç½‘å…³ */
     
+#if DIAG_BOOT
+    log_printf("[BOOT] lwip_comm_init enter\r\n");
+#endif
+
     tcpip_init(NULL, NULL);
+
+#if DIAG_BOOT
+    log_printf("[BOOT] tcpip_init done\r\n");
+#endif
     
-    if (ethernet_mem_malloc())return 1;         /* ÄÚ´æÉêÇëÊ§°Ü*/
+#if DIAG_BOOT
+    log_printf("[BOOT] ethernet_mem_malloc...\r\n");
+#endif
+    if (ethernet_mem_malloc())return 1;         /* å†…å­˜ç”³è¯·å¤±è´¥*/
 
-    lwip_comm_default_ip_set(&g_lwipdev);         /* ÉèÖÃÄ¬ÈÏIPµÈĞÅÏ¢ */
+    lwip_comm_default_ip_set(&g_lwipdev);         /* è®¾ç½®é»˜è®¤IPç­‰ä¿¡æ¯ */
+    ethernet_set_mac(g_lwipdev.mac);              /* MAC ç”±ä¸Šå±‚ä¼ å…¥ï¼ŒBSP/ethernet.c ä¸ä¾èµ– lwip_comm */
 
-    while (ethernet_init())                     /* ³õÊ¼»¯ÒÔÌ«ÍøĞ¾Æ¬,Èç¹ûÊ§°ÜµÄ»°¾ÍÖØÊÔ5´Î */
+    while (ethernet_init())                     /* åˆå§‹åŒ–ä»¥å¤ªç½‘èŠ¯ç‰‡,å¦‚æœå¤±è´¥çš„è¯å°±é‡è¯•5æ¬¡ */
     {
         retry++;
 
         if (retry > 5)
         {
-            retry = 0;                          /* ÒÔÌ«ÍøĞ¾Æ¬³õÊ¼»¯Ê§°Ü */
+            retry = 0;                          /* ä»¥å¤ªç½‘èŠ¯ç‰‡åˆå§‹åŒ–å¤±è´¥ */
             return 3;
         }
     }
 
-#if LWIP_DHCP                                   /* Ê¹ÓÃ¶¯Ì¬IP */
-    ip_addr_set_zero_ip4(&ipaddr);              /* ¶ÔIPµØÖ·¡¢×ÓÍøÑÚÂë¼°Íø¹ØÇåÁã */
+#if DIAG_BOOT
+    log_printf("[BOOT] ethernet_init OK\r\n");
+#endif
+
+#if LWIP_DHCP                                   /* ä½¿ç”¨åŠ¨æ€IP */
+    ip_addr_set_zero_ip4(&ipaddr);              /* å¯¹IPåœ°å€ã€å­ç½‘æ©ç åŠç½‘å…³æ¸…é›¶ */
     ip_addr_set_zero_ip4(&netmask);
     ip_addr_set_zero_ip4(&gw);
-#else   /* Ê¹ÓÃ¾²Ì¬IP */
+#else   /* ä½¿ç”¨é™æ€IP */
     IP4_ADDR(&ipaddr, g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
     IP4_ADDR(&netmask, g_lwipdev.netmask[0], g_lwipdev.netmask[1], g_lwipdev.netmask[2], g_lwipdev.netmask[3]);
     IP4_ADDR(&gw, g_lwipdev.gateway[0], g_lwipdev.gateway[1], g_lwipdev.gateway[2], g_lwipdev.gateway[3]);
-    printf("Íø¿¨enµÄMACµØÖ·Îª:................%d.%d.%d.%d.%d.%d\r\n", g_lwipdev.mac[0], g_lwipdev.mac[1], g_lwipdev.mac[2], g_lwipdev.mac[3], g_lwipdev.mac[4], g_lwipdev.mac[5]);
-    printf("¾²Ì¬IPµØÖ·........................%d.%d.%d.%d\r\n", g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
-    printf("×ÓÍøÑÚÂë..........................%d.%d.%d.%d\r\n", g_lwipdev.netmask[0], g_lwipdev.netmask[1], g_lwipdev.netmask[2], g_lwipdev.netmask[3]);
-    printf("Ä¬ÈÏÍø¹Ø..........................%d.%d.%d.%d\r\n", g_lwipdev.gateway[0], g_lwipdev.gateway[1], g_lwipdev.gateway[2], g_lwipdev.gateway[3]);
+    log_printf("MAC address:.....................%d.%d.%d.%d.%d.%d\r\n", g_lwipdev.mac[0], g_lwipdev.mac[1], g_lwipdev.mac[2], g_lwipdev.mac[3], g_lwipdev.mac[4], g_lwipdev.mac[5]);
+    log_printf("Static IP address:................%d.%d.%d.%d\r\n", g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
+    log_printf("Subnet mask:......................%d.%d.%d.%d\r\n", g_lwipdev.netmask[0], g_lwipdev.netmask[1], g_lwipdev.netmask[2], g_lwipdev.netmask[3]);
+    log_printf("Default gateway:..................%d.%d.%d.%d\r\n", g_lwipdev.gateway[0], g_lwipdev.gateway[1], g_lwipdev.gateway[2], g_lwipdev.gateway[3]);
     g_lwipdev.dhcpstatus = 0XFF;
-#endif  /* ÏòÍø¿¨ÁĞ±íÖĞÌí¼ÓÒ»¸öÍø¿Ú */
+#endif  /* å‘ç½‘å¡åˆ—è¡¨ä¸­æ·»åŠ ä¸€ä¸ªç½‘å£ */
     netif_init_flag = netif_add(&g_lwip_netif, (const ip_addr_t *)&ipaddr, (const ip_addr_t *)&netmask, (const ip_addr_t *)&gw, NULL, &ethernetif_init, &tcpip_input);
 
 
     if (netif_init_flag == NULL)
     {
-        return 4;                           /* Íø¿¨Ìí¼ÓÊ§°Ü */
+        return 4;                           /* ç½‘å¡æ·»åŠ å¤±è´¥ */
     }
-    else                                    /* Íø¿ÚÌí¼Ó³É¹¦ºó,ÉèÖÃnetifÎªÄ¬ÈÏÖµ,²¢ÇÒ´ò¿ªnetifÍø¿Ú */
+    else                                    /* ç½‘å£æ·»åŠ æˆåŠŸå,è®¾ç½®netifä¸ºé»˜è®¤å€¼,å¹¶ä¸”æ‰“å¼€netifç½‘å£ */
     {
-        netif_set_default(&g_lwip_netif);     /* ÉèÖÃnetifÎªÄ¬ÈÏÍø¿Ú */
+#if DIAG_BOOT
+        log_printf("[BOOT] netif_add OK\r\n");
+#endif
+        netif_set_default(&g_lwip_netif);     /* è®¾ç½®netifä¸ºé»˜è®¤ç½‘å£ */
 
         if (netif_is_link_up(&g_lwip_netif))
         {
-            netif_set_up(&g_lwip_netif);      /* ´ò¿ªnetifÍø¿Ú */
+            netif_set_up(&g_lwip_netif);      /* æ‰“å¼€netifç½‘å£ */
         }
         else
         {
@@ -144,34 +168,37 @@ uint8_t lwip_comm_init(void)
         }
         
 #if LWIP_NETIF_LINK_CALLBACK
-        lwip_link_status_updated(&g_lwip_netif);    /* DHCPÁ´½Ó×´Ì¬¸üĞÂº¯Êı */
+        lwip_link_status_updated(&g_lwip_netif);    /* DHCPé“¾æ¥çŠ¶æ€æ›´æ–°å‡½æ•° */
         netif_set_link_callback(&g_lwip_netif, lwip_link_status_updated);
-        /* ²éÑ¯PHYÁ¬½Ó×´Ì¬ÈÎÎñ */
+        /* æŸ¥è¯¢PHYè¿æ¥çŠ¶æ€ä»»åŠ¡ */
         sys_thread_new("eth_link",
-                       lwip_link_thread,            /* ÈÎÎñÈë¿Úº¯Êı */
-                       &g_lwip_netif,               /* ÈÎÎñÈë¿Úº¯Êı²ÎÊı */
-                       LWIP_LINK_STK_SIZE,          /* ÈÎÎñÕ»´óĞ¡ */
-                       LWIP_LINK_TASK_PRIO);        /* ÈÎÎñµÄÓÅÏÈ¼¶ */
+                       lwip_link_thread,            /* ä»»åŠ¡å…¥å£å‡½æ•° */
+                       &g_lwip_netif,               /* ä»»åŠ¡å…¥å£å‡½æ•°å‚æ•° */
+                       LWIP_LINK_STK_SIZE,          /* ä»»åŠ¡æ ˆå¤§å° */
+                       LWIP_LINK_TASK_PRIO);        /* ä»»åŠ¡çš„ä¼˜å…ˆçº§ */
 #endif
     }
     
-    g_lwipdev.link_status = LWIP_LINK_OFF;          /* Á´½Ó±ê¼ÇÎª0 */
-#if LWIP_DHCP                                       /* Èç¹ûÊ¹ÓÃDHCPµÄ»° */
-    g_lwipdev.dhcpstatus = 0;                       /* DHCP±ê¼ÇÎª0 */
-    /* DHCPÂÖÑ¯ÈÎÎñ */
+    g_lwipdev.link_status = LWIP_LINK_OFF;          /* é“¾æ¥æ ‡è®°ä¸º0 */
+#if LWIP_DHCP                                       /* å¦‚æœä½¿ç”¨DHCPçš„è¯ */
+    g_lwipdev.dhcpstatus = 0;                       /* DHCPæ ‡è®°ä¸º0 */
+    /* DHCPè½®è¯¢ä»»åŠ¡ */
     sys_thread_new("eth_dhcp",
-                   lwip_periodic_handle,            /* ÈÎÎñÈë¿Úº¯Êı */
-                   &g_lwip_netif,                   /* ÈÎÎñÈë¿Úº¯Êı²ÎÊı */
-                   LWIP_DHCP_STK_SIZE,              /* ÈÎÎñÕ»´óĞ¡ */
-                   LWIP_DHCP_TASK_PRIO);            /* ÈÎÎñµÄÓÅÏÈ¼¶ */
+                   lwip_periodic_handle,            /* ä»»åŠ¡å…¥å£å‡½æ•° */
+                   &g_lwip_netif,                   /* ä»»åŠ¡å…¥å£å‡½æ•°å‚æ•° */
+                   LWIP_DHCP_STK_SIZE,              /* ä»»åŠ¡æ ˆå¤§å° */
+                   LWIP_DHCP_TASK_PRIO);            /* ä»»åŠ¡çš„ä¼˜å…ˆçº§ */
 #endif
-    return 0;                               /* ²Ù×÷OK. */
+#if DIAG_BOOT
+    log_printf("[BOOT] lwip_comm_init OK\r\n");
+#endif
+    return 0;                               /* æ“ä½œOK. */
 }
 
 /**
- * @brief       Í¨ÖªÓÃ»§ÍøÂç½Ó¿ÚÅäÖÃ×´Ì¬
- * @param       netif£ºÍø¿¨¿ØÖÆ¿é
- * @retval      ÎŞ
+ * @brief       é€šçŸ¥ç”¨æˆ·ç½‘ç»œæ¥å£é…ç½®çŠ¶æ€
+ * @param       netifï¼šç½‘å¡æ§åˆ¶å—
+ * @retval      æ— 
  */
 void lwip_link_status_updated(struct netif *netif)
 {
@@ -180,44 +207,44 @@ void lwip_link_status_updated(struct netif *netif)
 #if LWIP_DHCP
         /* Update DHCP state machine */
         g_lwip_dhcp_state = LWIP_DHCP_START;
-        printf ("The network cable is connected \r\n");
 #endif /* LWIP_DHCP */
+        log_printf("The network cable is connected \r\n");
     }
     else
     {
 #if LWIP_DHCP
         /* Update DHCP state machine */
         g_lwip_dhcp_state = LWIP_DHCP_LINK_DOWN;
-        printf ("The network cable is not connected \r\n");
 #endif /* LWIP_DHCP */
+        log_printf("The network cable is not connected \r\n");
     }
 }
 
 
 
-extern xSemaphoreHandle g_rx_semaphore; /* ¶¨ÒåÒ»¸öĞÅºÅÁ¿ */
+extern xSemaphoreHandle g_rx_semaphore; /* å®šä¹‰ä¸€ä¸ªä¿¡å·é‡ */
 /**
- * @breif       µ±½ÓÊÕµ½Êı¾İºóµ÷ÓÃ
- * @param       ÎŞ
- * @retval      ÎŞ
+ * @breif       å½“æ¥æ”¶åˆ°æ•°æ®åè°ƒç”¨
+ * @param       æ— 
+ * @retval      æ— 
  */
 void lwip_pkt_handle(void)
 {
     BaseType_t xHigherPriorityTaskWoken;
-    /* »ñÈ¡ĞÅºÅÁ¿ */
-    xSemaphoreGiveFromISR(g_rx_semaphore,&xHigherPriorityTaskWoken);/* ÊÍ·Å¶şÖµĞÅºÅÁ¿ */
-    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);                   /* Èç¹ûĞèÒªµÄ»°½øĞĞÒ»´ÎÈÎÎñÇĞ»»  */
+    /* è·å–ä¿¡å·é‡ */
+    xSemaphoreGiveFromISR(g_rx_semaphore,&xHigherPriorityTaskWoken);/* é‡Šæ”¾äºŒå€¼ä¿¡å·é‡ */
+    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);                   /* å¦‚æœéœ€è¦çš„è¯è¿›è¡Œä¸€æ¬¡ä»»åŠ¡åˆ‡æ¢  */
 }
 
 
 
-/* Èç¹ûÊ¹ÄÜDHCP */
+/* å¦‚æœä½¿èƒ½DHCP */
 #if LWIP_DHCP
 
 /**
- * @breif       DHCP½ø³Ì
- * @param       argument:´«ÈëµÄĞÎ²Î
- * @retval      ÎŞ
+ * @breif       DHCPè¿›ç¨‹
+ * @param       argument:ä¼ å…¥çš„å½¢å‚
+ * @retval      æ— 
  */
 void lwip_periodic_handle(void *argument)
 {
@@ -234,7 +261,7 @@ void lwip_periodic_handle(void *argument)
         {
             case LWIP_DHCP_START:
             {
-                /* ¶ÔIPµØÖ·¡¢Íø¹ØµØÖ·¼°×ÓÍøÒ³ÂëÇåÁã²Ù×÷ */
+                /* å¯¹IPåœ°å€ã€ç½‘å…³åœ°å€åŠå­ç½‘é¡µç æ¸…é›¶æ“ä½œ */
                 ip_addr_set_zero_ip4(&netif->ip_addr);
                 ip_addr_set_zero_ip4(&netif->netmask);
                 ip_addr_set_zero_ip4(&netif->gw);
@@ -244,7 +271,7 @@ void lwip_periodic_handle(void *argument)
                 
                 g_lwip_dhcp_state = LWIP_DHCP_WAIT_ADDRESS;
                 
-                printf ("State: Looking for DHCP server ...\r\n");
+                log_printf("State: Looking for DHCP server ...\r\n");
                 dhcp_start(netif);
             }
             break;
@@ -254,35 +281,35 @@ void lwip_periodic_handle(void *argument)
                 {
                     g_lwip_dhcp_state = LWIP_DHCP_ADDRESS_ASSIGNED;
                     
-                    ip = g_lwip_netif.ip_addr.addr;       /* ¶ÁÈ¡ĞÂIPµØÖ· */
-                    netmask = g_lwip_netif.netmask.addr;  /* ¶ÁÈ¡×ÓÍøÑÚÂë */
-                    gw = g_lwip_netif.gw.addr;            /* ¶ÁÈ¡Ä¬ÈÏÍø¹Ø */
+                    ip = g_lwip_netif.ip_addr.addr;       /* è¯»å–æ–°IPåœ°å€ */
+                    netmask = g_lwip_netif.netmask.addr;  /* è¯»å–å­ç½‘æ©ç  */
+                    gw = g_lwip_netif.gw.addr;            /* è¯»å–é»˜è®¤ç½‘å…³ */
                     
                     sprintf((char *)iptxt, "%s", ip4addr_ntoa(netif_ip4_addr(netif)));
-                    printf ("IP address assigned by a DHCP server: %s\r\n", iptxt);
+                    log_printf("IP address assigned by a DHCP server: %s\r\n", iptxt);
                     
                     if (ip != 0)
                     {
-                        g_lwipdev.dhcpstatus = 2;         /* DHCP³É¹¦ */
-                        printf("Íø¿¨enµÄMACµØÖ·Îª:................%d.%d.%d.%d.%d.%d\r\n", g_lwipdev.mac[0], g_lwipdev.mac[1], g_lwipdev.mac[2], g_lwipdev.mac[3], g_lwipdev.mac[4], g_lwipdev.mac[5]);
-                        /* ½âÎö³öÍ¨¹ıDHCP»ñÈ¡µ½µÄIPµØÖ· */
+                        g_lwipdev.dhcpstatus = 2;         /* DHCPæˆåŠŸ */
+                        log_printf("MAC address:.....................%d.%d.%d.%d.%d.%d\r\n", g_lwipdev.mac[0], g_lwipdev.mac[1], g_lwipdev.mac[2], g_lwipdev.mac[3], g_lwipdev.mac[4], g_lwipdev.mac[5]);
+                        /* è§£æå‡ºé€šè¿‡DHCPè·å–åˆ°çš„IPåœ°å€ */
                         g_lwipdev.ip[3] = (uint8_t)(ip >> 24);
                         g_lwipdev.ip[2] = (uint8_t)(ip >> 16);
                         g_lwipdev.ip[1] = (uint8_t)(ip >> 8);
                         g_lwipdev.ip[0] = (uint8_t)(ip);
-                        printf("Í¨¹ıDHCP»ñÈ¡µ½IPµØÖ·..............%d.%d.%d.%d\r\n", g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
-                        /* ½âÎöÍ¨¹ıDHCP»ñÈ¡µ½µÄ×ÓÍøÑÚÂëµØÖ· */
+                        log_printf("IP via DHCP:......................%d.%d.%d.%d\r\n", g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
+                        /* è§£æé€šè¿‡DHCPè·å–åˆ°çš„å­ç½‘æ©ç åœ°å€ */
                         g_lwipdev.netmask[3] = (uint8_t)(netmask >> 24);
                         g_lwipdev.netmask[2] = (uint8_t)(netmask >> 16);
                         g_lwipdev.netmask[1] = (uint8_t)(netmask >> 8);
                         g_lwipdev.netmask[0] = (uint8_t)(netmask);
-                        printf("Í¨¹ıDHCP»ñÈ¡µ½×ÓÍøÑÚÂë............%d.%d.%d.%d\r\n", g_lwipdev.netmask[0], g_lwipdev.netmask[1], g_lwipdev.netmask[2], g_lwipdev.netmask[3]);
-                        /* ½âÎö³öÍ¨¹ıDHCP»ñÈ¡µ½µÄÄ¬ÈÏÍø¹Ø */
+                        log_printf("Subnet mask via DHCP:.............%d.%d.%d.%d\r\n", g_lwipdev.netmask[0], g_lwipdev.netmask[1], g_lwipdev.netmask[2], g_lwipdev.netmask[3]);
+                        /* è§£æå‡ºé€šè¿‡DHCPè·å–åˆ°çš„é»˜è®¤ç½‘å…³ */
                         g_lwipdev.gateway[3] = (uint8_t)(gw >> 24);
                         g_lwipdev.gateway[2] = (uint8_t)(gw >> 16);
                         g_lwipdev.gateway[1] = (uint8_t)(gw >> 8);
                         g_lwipdev.gateway[0] = (uint8_t)(gw);
-                        printf("Í¨¹ıDHCP»ñÈ¡µ½µÄÄ¬ÈÏÍø¹Ø..........%d.%d.%d.%d\r\n", g_lwipdev.gateway[0], g_lwipdev.gateway[1], g_lwipdev.gateway[2], g_lwipdev.gateway[3]);
+                        log_printf("Default gateway via DHCP:.........%d.%d.%d.%d\r\n", g_lwipdev.gateway[0], g_lwipdev.gateway[1], g_lwipdev.gateway[2], g_lwipdev.gateway[3]);
                         
                         g_lwipdev.lwip_display_fn(2);
                     }
@@ -296,15 +323,15 @@ void lwip_periodic_handle(void *argument)
                     {
                         g_lwip_dhcp_state = LWIP_DHCP_TIMEOUT;
                         g_lwipdev.dhcpstatus = 0XFF;
-                        /* Ê¹ÓÃ¾²Ì¬IPµØÖ· */
+                        /* ä½¿ç”¨é™æ€IPåœ°å€ */
                         IP4_ADDR(&(g_lwip_netif.ip_addr), g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
                         IP4_ADDR(&(g_lwip_netif.netmask), g_lwipdev.netmask[0], g_lwipdev.netmask[1], g_lwipdev.netmask[2], g_lwipdev.netmask[3]);
                         IP4_ADDR(&(g_lwip_netif.gw), g_lwipdev.gateway[0], g_lwipdev.gateway[1], g_lwipdev.gateway[2], g_lwipdev.gateway[3]);
                         netif_set_addr(netif, &g_lwip_netif.ip_addr, &g_lwip_netif.netmask, &g_lwip_netif.gw);
 
                         sprintf((char *)iptxt, "%s", ip4addr_ntoa(netif_ip4_addr(netif)));
-                        printf ("DHCP Timeout !! \r\n");
-                        printf ("Static IP address: %s\r\n", iptxt);
+                        log_printf("DHCP Timeout !! \r\n");
+                        log_printf("Static IP address: %s\r\n", iptxt);
                         g_lwipdev.lwip_display_fn(2);
                     }
                 }
@@ -326,9 +353,9 @@ void lwip_periodic_handle(void *argument)
 
 #if LWIP_NETIF_LINK_CALLBACK
 /**
-  * @brief       ¼ì²éETHÁ´Â·×´Ì¬£¬¸üĞÂnetif
+  * @brief       æ£€æŸ¥ETHé“¾è·¯çŠ¶æ€ï¼Œæ›´æ–°netif
   * @param       argument: netif
-  * @retval      ÎŞ
+  * @retval      æ— 
   */
 void lwip_link_thread( void * argument )
 {
@@ -338,23 +365,23 @@ void lwip_link_thread( void * argument )
 
     while(1)
     {
-        /* ¶ÁÈ¡PHY×´Ì¬¼Ä´æÆ÷£¬»ñÈ¡Á´½ÓĞÅÏ¢ */
+        /* è¯»å–PHYçŠ¶æ€å¯„å­˜å™¨ï¼Œè·å–é“¾æ¥ä¿¡æ¯ */
         HAL_ETH_ReadPHYRegister(&g_eth_handler,PHY_BSR, &regval);
 
-        /* ÅĞ¶ÏÁ´½Ó×´Ì¬ */
+        /* åˆ¤æ–­é“¾æ¥çŠ¶æ€ */
         if((regval & PHY_LINKED_STATUS) == 0)
         {
             g_lwipdev.link_status = LWIP_LINK_OFF;
             
             link_again_num ++ ;
             
-            if (link_again_num >= 2)                    /* ÍøÏßÒ»¶ÎÊ±¼äÃ»ÓĞ²åÈë */
+            if (link_again_num >= 2)                    /* ç½‘çº¿ä¸€æ®µæ—¶é—´æ²¡æœ‰æ’å…¥ */
             {
                 continue;
             }
-            else                                        /* ¹Ø±ÕĞéÄâÍø¿¨¼°ÒÔÌ«ÍøÖĞ¶Ï */
+            else                                        /* å…³é—­è™šæ‹Ÿç½‘å¡åŠä»¥å¤ªç½‘ä¸­æ–­ */
             {
-#if LWIP_DHCP                                           /* Èç¹ûÊ¹ÓÃDHCPµÄ»° */
+#if LWIP_DHCP                                           /* å¦‚æœä½¿ç”¨DHCPçš„è¯ */
                 g_lwip_dhcp_state = LWIP_DHCP_LINK_DOWN;
 
                 dhcp_stop(netif);
@@ -364,11 +391,11 @@ void lwip_link_thread( void * argument )
                 netif_set_link_down(netif);
             }
         }
-        else                                            /* ÍøÏß²åÈë¼ì²â */
+        else                                            /* ç½‘çº¿æ’å…¥æ£€æµ‹ */
         {
             link_again_num = 0;
 
-            if (g_lwipdev.link_status == LWIP_LINK_OFF)/* ¿ªÆôÒÔÌ«Íø¼°ĞéÄâÍø¿¨ */
+            if (g_lwipdev.link_status == LWIP_LINK_OFF)/* å¼€å¯ä»¥å¤ªç½‘åŠè™šæ‹Ÿç½‘å¡ */
             {
                 g_lwipdev.link_status = LWIP_LINK_ON;
                 HAL_ETH_Start(&g_eth_handler);

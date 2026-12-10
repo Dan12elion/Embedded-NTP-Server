@@ -1,79 +1,99 @@
 
 
+#include <string.h>
+
 #include "./BSP/ETHERNET/ethernet.h"
-#include "lwip_comm.h"
 #include "./SYSTEM/delay/delay.h"
 #include "./MALLOC/malloc.h"
 
 
-ETH_HandleTypeDef g_eth_handler;            /* ÒÔÌ«Íø¾ä±ú */
-ETH_DMADescTypeDef *g_eth_dma_rx_dscr_tab;  /* ÒÔÌ«ÍøDMA½ÓÊÕÃèÊö·ûÊı¾İ½á¹¹ÌåÖ¸Õë */
-ETH_DMADescTypeDef *g_eth_dma_tx_dscr_tab;  /* ÒÔÌ«ÍøDMA·¢ËÍÃèÊö·ûÊı¾İ½á¹¹ÌåÖ¸Õë */
-uint8_t *g_eth_rx_buf;                      /* ÒÔÌ«Íøµ×²ãÇı¶¯½ÓÊÕbuffersÖ¸Õë */
-uint8_t *g_eth_tx_buf;                      /* ÒÔÌ«Íøµ×²ãÇı¶¯·¢ËÍbuffersÖ¸Õë */
+ETH_HandleTypeDef g_eth_handler;            /* ä»¥å¤ªç½‘å¥æŸ„ */
+ETH_DMADescTypeDef *g_eth_dma_rx_dscr_tab;  /* ä»¥å¤ªç½‘DMAæ¥æ”¶æè¿°ç¬¦æ•°æ®ç»“æ„ä½“æŒ‡é’ˆ */
+ETH_DMADescTypeDef *g_eth_dma_tx_dscr_tab;  /* ä»¥å¤ªç½‘DMAå‘é€æè¿°ç¬¦æ•°æ®ç»“æ„ä½“æŒ‡é’ˆ */
+uint8_t *g_eth_rx_buf;                      /* ä»¥å¤ªç½‘åº•å±‚é©±åŠ¨æ¥æ”¶buffersæŒ‡é’ˆ */
+uint8_t *g_eth_tx_buf;                      /* ä»¥å¤ªç½‘åº•å±‚é©±åŠ¨å‘é€buffersæŒ‡é’ˆ */
+
+static uint8_t s_eth_mac[6] = {0xB8, 0xAE, 0x1D, 0x00, 0x01, 0x00};   /* é»˜è®¤ MACï¼Œå¯ç”± ethernet_set_mac() è¦†ç›– */
+
+/**
+ * @brief       è®¾ç½®ä»¥å¤ªç½‘ MAC åœ°å€ï¼ˆç”±ä¸Šå±‚åœ¨ ethernet_init() ä¹‹å‰è°ƒç”¨ï¼‰
+ * @param       mac : 6 å­—èŠ‚ MAC
+ * @retval      æ— 
+ */
+void ethernet_set_mac(const uint8_t mac[6])
+{
+    memcpy(s_eth_mac, mac, 6);
+}
 
 
 /**
- * @brief       ÒÔÌ«ÍøĞ¾Æ¬³õÊ¼»¯
- * @param       ÎŞ
- * @retval      0,³É¹¦
- *              1,Ê§°Ü
+ * @brief       ä»¥å¤ªç½‘èŠ¯ç‰‡åˆå§‹åŒ–
+ * @param       æ— 
+ * @retval      0,æˆåŠŸ
+ *              1,å¤±è´¥
  */
 uint8_t ethernet_init(void)
 {
-    uint8_t macaddress[6];
-
-    macaddress[0] = g_lwipdev.mac[0];
-    macaddress[1] = g_lwipdev.mac[1];
-    macaddress[2] = g_lwipdev.mac[2];
-    macaddress[3] = g_lwipdev.mac[3];
-    macaddress[4] = g_lwipdev.mac[4];
-    macaddress[5] = g_lwipdev.mac[5];
-
     g_eth_handler.Instance = ETH;
-    g_eth_handler.Init.AutoNegotiation = ETH_AUTONEGOTIATION_ENABLE;    /* Ê¹ÄÜ×ÔĞ­ÉÌÄ£Ê½ */
-    g_eth_handler.Init.Speed = ETH_SPEED_100M;                          /* ËÙ¶È100M,Èç¹û¿ªÆôÁË×ÔĞ­ÉÌÄ£Ê½£¬´ËÅäÖÃ¾ÍÎŞĞ§ */
-    g_eth_handler.Init.DuplexMode = ETH_MODE_FULLDUPLEX;                /* È«Ë«¹¤Ä£Ê½£¬Èç¹û¿ªÆôÁË×ÔĞ­ÉÌÄ£Ê½£¬´ËÅäÖÃ¾ÍÎŞĞ§ */
-    g_eth_handler.Init.PhyAddress = ETHERNET_PHY_ADDRESS;               /* ÒÔÌ«ÍøĞ¾Æ¬µÄµØÖ· */
-    g_eth_handler.Init.MACAddr = macaddress;                            /* MACµØÖ· */
-    g_eth_handler.Init.RxMode = ETH_RXINTERRUPT_MODE;                   /* ÖĞ¶Ï½ÓÊÕÄ£Ê½ */
-    g_eth_handler.Init.ChecksumMode = ETH_CHECKSUM_BY_HARDWARE;         /* Ó²¼şÖ¡Ğ£Ñé */
-    g_eth_handler.Init.MediaInterface = ETH_MEDIA_INTERFACE_RMII;       /* RMII½Ó¿Ú */
+    /* å…³é—­ MAC ä¾§çš„â€œé˜»å¡å¼è‡ªåå•†ç­‰å¾…â€ã€‚
+     * åŸå› ï¼šHAL_ETH_Init() åœ¨è‡ªåå•†ä½¿èƒ½æ—¶ä¼šé˜»å¡ç­‰å¾… PHY é“¾è·¯ï¼ˆæœ€é•¿ 5sï¼‰ï¼Œå¤±è´¥å
+     * æ¯æ¬¡é‡è¯•éƒ½ä¼šå†™ BMCR è½¯å¤ä½ PHYï¼›è€Œ PC ç½‘å¡åœ¨ç›´è¿åœºæ™¯ä¸‹é“¾è·¯é‡å»ºè¾ƒæ…¢ï¼ˆå®æµ‹
+     * 6~8sï¼‰ï¼Œäºæ˜¯å½¢æˆâ€œå¤ä½ PHY -> PC å°šæœªæ¢å¤ -> è¶…æ—¶ -> å†å¤ä½â€çš„æ­»å¾ªç¯ï¼Œå¯åŠ¨
+     * å¡åœ¨ Network: retryingã€‚
+     * è¿™é‡Œæ”¹ä¸ºï¼šMAC å›ºå®š 100M å…¨åŒå·¥ï¼ŒPHY ä»ä¿æŒé»˜è®¤è‡ªåå•†ï¼ˆLAN8720 å¤ä½åé»˜è®¤
+     * å¼€å¯è‡ªåå•†ï¼Œä¼šä¸å¯¹ç«¯åå•†å‡º 100M å…¨åŒå·¥ï¼‰ï¼Œé“¾è·¯çŠ¶æ€ç”± lwip_link_thread æ¯
+     * 100ms è¯» PHY_BSR ç®¡ç†ï¼ˆlink up/down æ—¶å¯åœ MAC ä¸ netifï¼‰ã€‚
+     * å¦‚éœ€æ¢å¤åŸè¡Œä¸ºï¼ŒæŠŠä¸‹é¢ä¸€è¡Œæ”¹ä¸º ETH_AUTONEGOTIATION_ENABLE å³å¯ã€‚ */
+    g_eth_handler.Init.AutoNegotiation = ETH_AUTONEGOTIATION_DISABLE;    /* ä¸è‡ªåå•†ï¼Œé“¾è·¯ç”± PHY + é“¾è·¯çº¿ç¨‹ç®¡ç† */
+    g_eth_handler.Init.Speed = ETH_SPEED_100M;                          /* é€Ÿåº¦100M,å¦‚æœå¼€å¯äº†è‡ªåå•†æ¨¡å¼ï¼Œæ­¤é…ç½®å°±æ— æ•ˆ */
+    g_eth_handler.Init.DuplexMode = ETH_MODE_FULLDUPLEX;                /* å…¨åŒå·¥æ¨¡å¼ï¼Œå¦‚æœå¼€å¯äº†è‡ªåå•†æ¨¡å¼ï¼Œæ­¤é…ç½®å°±æ— æ•ˆ */
+    g_eth_handler.Init.PhyAddress = ETHERNET_PHY_ADDRESS;               /* ä»¥å¤ªç½‘èŠ¯ç‰‡çš„åœ°å€ */
+    g_eth_handler.Init.MACAddr = s_eth_mac;                             /* MACåœ°å€ï¼ˆé»˜è®¤å€¼ï¼Œå¯ç”±ä¸Šå±‚ ethernet_set_mac() è¦†ç›–ï¼‰ */
+    g_eth_handler.Init.RxMode = ETH_RXINTERRUPT_MODE;                   /* ä¸­æ–­æ¥æ”¶æ¨¡å¼ */
+    g_eth_handler.Init.ChecksumMode = ETH_CHECKSUM_BY_HARDWARE;         /* ç¡¬ä»¶å¸§æ ¡éªŒ */
+    g_eth_handler.Init.MediaInterface = ETH_MEDIA_INTERFACE_RMII;       /* RMIIæ¥å£ */
 
     if (HAL_ETH_Init(&g_eth_handler) == HAL_OK)
     {
-        return 0;   /* ³É¹¦ */
+        /* é‡æ–°ä½¿èƒ½ PHY è‡ªåå•†ï¼ˆè§ä¸Šæ–¹è¯´æ˜ï¼‰ï¼š
+         * HAL_ETH_Init() åœ¨ AutoNegotiation=DISABLE æ—¶ä¼šæŠŠ PHY_BCR å†™æˆâ€œå¼ºåˆ¶ 100M
+         * å…¨åŒå·¥â€ï¼Œè¿™é‡Œå†å†™å›è‡ªåå•†ä½¿èƒ½ä½ï¼Œè®© LAN8720 ä¸å¯¹ç«¯ï¼ˆPC/äº¤æ¢æœºï¼‰é‡æ–°
+         * åå•†ã€‚PHY é»˜è®¤å¹¿å‘Š 10/100M å…¨åŒå·¥+åŠåŒå·¥ï¼Œä¸å¸¸è§å¯¹ç«¯åå•†ç»“æœä¸º 100M
+         * å…¨åŒå·¥ï¼Œä¸ MAC çš„å›ºå®šé…ç½®ä¸€è‡´ã€‚
+         * æ³¨æ„ï¼šæœ¬å‡½æ•°è¿”å›æ—¶é“¾è·¯å°šæœªå»ºç«‹ï¼Œlink çŠ¶æ€ç”± lwip_link_thread è½®è¯¢ç®¡ç†ã€‚ */
+        HAL_ETH_WritePHYRegister(&g_eth_handler, PHY_BCR, PHY_AUTONEGOTIATION);
+        return 0;   /* æˆåŠŸ */
     }
     else
     {
-        return 1;  /* Ê§°Ü */
+        return 1;  /* å¤±è´¥ */
     }
 }
 
 /**
- * @brief       ETHµ×²ãÇı¶¯£¬Ê±ÖÓÊ¹ÄÜ£¬Òı½ÅÅäÖÃ
- *    @note     ´Ëº¯Êı»á±»HAL_ETH_Init()µ÷ÓÃ
- * @param       heth:ÒÔÌ«Íø¾ä±ú
- * @retval      ÎŞ
+ * @brief       ETHåº•å±‚é©±åŠ¨ï¼Œæ—¶é’Ÿä½¿èƒ½ï¼Œå¼•è„šé…ç½®
+ *    @note     æ­¤å‡½æ•°ä¼šè¢«HAL_ETH_Init()è°ƒç”¨
+ * @param       heth:ä»¥å¤ªç½‘å¥æŸ„
+ * @retval      æ— 
  */
 void HAL_ETH_MspInit(ETH_HandleTypeDef *heth)
 {
     GPIO_InitTypeDef gpio_init_struct;
 
-    ETH_CLK_GPIO_CLK_ENABLE();          /* ¿ªÆôETH_CLKÊ±ÖÓ */
-    ETH_MDIO_GPIO_CLK_ENABLE();         /* ¿ªÆôETH_MDIOÊ±ÖÓ */
-    ETH_CRS_GPIO_CLK_ENABLE();          /* ¿ªÆôETH_CRSÊ±ÖÓ */
-    ETH_MDC_GPIO_CLK_ENABLE();          /* ¿ªÆôETH_MDCÊ±ÖÓ */
-    ETH_RXD0_GPIO_CLK_ENABLE();         /* ¿ªÆôETH_RXD0Ê±ÖÓ */
-    ETH_RXD1_GPIO_CLK_ENABLE();         /* ¿ªÆôETH_RXD1Ê±ÖÓ */
-    ETH_TX_EN_GPIO_CLK_ENABLE();        /* ¿ªÆôETH_TX_ENÊ±ÖÓ */
-    ETH_TXD0_GPIO_CLK_ENABLE();         /* ¿ªÆôETH_TXD0Ê±ÖÓ */
-    ETH_TXD1_GPIO_CLK_ENABLE();         /* ¿ªÆôETH_TXD1Ê±ÖÓ */
-    ETH_RESET_GPIO_CLK_ENABLE();        /* ¿ªÆôETH_RESETÊ±ÖÓ */
-    __HAL_RCC_ETH_CLK_ENABLE();         /* ¿ªÆôETHÊ±ÖÓ */
+    ETH_CLK_GPIO_CLK_ENABLE();          /* å¼€å¯ETH_CLKæ—¶é’Ÿ */
+    ETH_MDIO_GPIO_CLK_ENABLE();         /* å¼€å¯ETH_MDIOæ—¶é’Ÿ */
+    ETH_CRS_GPIO_CLK_ENABLE();          /* å¼€å¯ETH_CRSæ—¶é’Ÿ */
+    ETH_MDC_GPIO_CLK_ENABLE();          /* å¼€å¯ETH_MDCæ—¶é’Ÿ */
+    ETH_RXD0_GPIO_CLK_ENABLE();         /* å¼€å¯ETH_RXD0æ—¶é’Ÿ */
+    ETH_RXD1_GPIO_CLK_ENABLE();         /* å¼€å¯ETH_RXD1æ—¶é’Ÿ */
+    ETH_TX_EN_GPIO_CLK_ENABLE();        /* å¼€å¯ETH_TX_ENæ—¶é’Ÿ */
+    ETH_TXD0_GPIO_CLK_ENABLE();         /* å¼€å¯ETH_TXD0æ—¶é’Ÿ */
+    ETH_TXD1_GPIO_CLK_ENABLE();         /* å¼€å¯ETH_TXD1æ—¶é’Ÿ */
+    ETH_RESET_GPIO_CLK_ENABLE();        /* å¼€å¯ETH_RESETæ—¶é’Ÿ */
+    __HAL_RCC_ETH_CLK_ENABLE();         /* å¼€å¯ETHæ—¶é’Ÿ */
 
 
-    /* ÍøÂçÒı½ÅÉèÖÃ RMII½Ó¿Ú
+    /* ç½‘ç»œå¼•è„šè®¾ç½® RMIIæ¥å£
      * ETH_MDIO -------------------------> PA2
      * ETH_MDC --------------------------> PC1
      * ETH_RMII_REF_CLK------------------> PA1
@@ -88,61 +108,61 @@ void HAL_ETH_MspInit(ETH_HandleTypeDef *heth)
 
     /* PA1,2,7 */
     gpio_init_struct.Pin = ETH_CLK_GPIO_PIN;
-    gpio_init_struct.Mode = GPIO_MODE_AF_PP;                /* ÍÆÍì¸´ÓÃ */
-    gpio_init_struct.Pull = GPIO_NOPULL;                    /* ²»´øÉÏÏÂÀ­ */
-    gpio_init_struct.Speed = GPIO_SPEED_HIGH;               /* ¸ßËÙ */
-    gpio_init_struct.Alternate = GPIO_AF11_ETH;             /* ¸´ÓÃÎªETH¹¦ÄÜ */
-    HAL_GPIO_Init(ETH_CLK_GPIO_PORT, &gpio_init_struct);    /* ETH_CLKÒı½ÅÄ£Ê½ÉèÖÃ */
+    gpio_init_struct.Mode = GPIO_MODE_AF_PP;                /* æ¨æŒ½å¤ç”¨ */
+    gpio_init_struct.Pull = GPIO_NOPULL;                    /* ä¸å¸¦ä¸Šä¸‹æ‹‰ */
+    gpio_init_struct.Speed = GPIO_SPEED_HIGH;               /* é«˜é€Ÿ */
+    gpio_init_struct.Alternate = GPIO_AF11_ETH;             /* å¤ç”¨ä¸ºETHåŠŸèƒ½ */
+    HAL_GPIO_Init(ETH_CLK_GPIO_PORT, &gpio_init_struct);    /* ETH_CLKå¼•è„šæ¨¡å¼è®¾ç½® */
     
     gpio_init_struct.Pin = ETH_MDIO_GPIO_PIN;
-    HAL_GPIO_Init(ETH_MDIO_GPIO_PORT, &gpio_init_struct);   /* ETH_MDIOÒı½ÅÄ£Ê½ÉèÖÃ */
+    HAL_GPIO_Init(ETH_MDIO_GPIO_PORT, &gpio_init_struct);   /* ETH_MDIOå¼•è„šæ¨¡å¼è®¾ç½® */
     
     gpio_init_struct.Pin = ETH_CRS_GPIO_PIN;    
-    HAL_GPIO_Init(ETH_CRS_GPIO_PORT, &gpio_init_struct);    /* ETH_CRSÒı½ÅÄ£Ê½ÉèÖÃ */
+    HAL_GPIO_Init(ETH_CRS_GPIO_PORT, &gpio_init_struct);    /* ETH_CRSå¼•è„šæ¨¡å¼è®¾ç½® */
 
     /* PC1 */
     gpio_init_struct.Pin = ETH_MDC_GPIO_PIN;
-    HAL_GPIO_Init(ETH_MDC_GPIO_PORT, &gpio_init_struct);    /* ETH_MDC³õÊ¼»¯ */
+    HAL_GPIO_Init(ETH_MDC_GPIO_PORT, &gpio_init_struct);    /* ETH_MDCåˆå§‹åŒ– */
 
     /* PC4 */
     gpio_init_struct.Pin = ETH_RXD0_GPIO_PIN;
-    HAL_GPIO_Init(ETH_RXD0_GPIO_PORT, &gpio_init_struct);   /* ETH_RXD0³õÊ¼»¯ */
+    HAL_GPIO_Init(ETH_RXD0_GPIO_PORT, &gpio_init_struct);   /* ETH_RXD0åˆå§‹åŒ– */
     
     /* PC5 */
     gpio_init_struct.Pin = ETH_RXD1_GPIO_PIN;
-    HAL_GPIO_Init(ETH_RXD1_GPIO_PORT, &gpio_init_struct);   /* ETH_RXD1³õÊ¼»¯ */
+    HAL_GPIO_Init(ETH_RXD1_GPIO_PORT, &gpio_init_struct);   /* ETH_RXD1åˆå§‹åŒ– */
     
     
     /* PG11,13,14 */
     gpio_init_struct.Pin = ETH_TX_EN_GPIO_PIN; 
-    HAL_GPIO_Init(ETH_TX_EN_GPIO_PORT, &gpio_init_struct);  /* ETH_TX_EN³õÊ¼»¯ */
+    HAL_GPIO_Init(ETH_TX_EN_GPIO_PORT, &gpio_init_struct);  /* ETH_TX_ENåˆå§‹åŒ– */
 
     gpio_init_struct.Pin = ETH_TXD0_GPIO_PIN; 
-    HAL_GPIO_Init(ETH_TXD0_GPIO_PORT, &gpio_init_struct);   /* ETH_TXD0³õÊ¼»¯ */
+    HAL_GPIO_Init(ETH_TXD0_GPIO_PORT, &gpio_init_struct);   /* ETH_TXD0åˆå§‹åŒ– */
     
     gpio_init_struct.Pin = ETH_TXD1_GPIO_PIN; 
-    HAL_GPIO_Init(ETH_TXD1_GPIO_PORT, &gpio_init_struct);   /* ETH_TXD1³õÊ¼»¯ */
+    HAL_GPIO_Init(ETH_TXD1_GPIO_PORT, &gpio_init_struct);   /* ETH_TXD1åˆå§‹åŒ– */
     
     
-    /* ¸´Î»Òı½Å */
-    gpio_init_struct.Pin = ETH_RESET_GPIO_PIN;      /* ETH_RESET³õÊ¼»¯ */
-    gpio_init_struct.Mode = GPIO_MODE_OUTPUT_PP;    /* ÍÆÍìÊä³ö */
-    gpio_init_struct.Pull = GPIO_NOPULL;            /* ÎŞÉÏÏÂÀ­ */
-    gpio_init_struct.Speed = GPIO_SPEED_HIGH;       /* ¸ßËÙ */
+    /* å¤ä½å¼•è„š */
+    gpio_init_struct.Pin = ETH_RESET_GPIO_PIN;      /* ETH_RESETåˆå§‹åŒ– */
+    gpio_init_struct.Mode = GPIO_MODE_OUTPUT_PP;    /* æ¨æŒ½è¾“å‡º */
+    gpio_init_struct.Pull = GPIO_NOPULL;            /* æ— ä¸Šä¸‹æ‹‰ */
+    gpio_init_struct.Speed = GPIO_SPEED_HIGH;       /* é«˜é€Ÿ */
     HAL_GPIO_Init(ETH_RESET_GPIO_PORT, &gpio_init_struct);
 
-    ETHERNET_RST(0);     /* Ó²¼ş¸´Î» */
+    ETHERNET_RST(0);     /* ç¡¬ä»¶å¤ä½ */
     delay_ms(50);
-    ETHERNET_RST(1);     /* ¸´Î»½áÊø */
+    ETHERNET_RST(1);     /* å¤ä½ç»“æŸ */
 
-    HAL_NVIC_SetPriority(ETH_IRQn, 6, 0);           /* ÍøÂçÖĞ¶ÏÓÅÏÈ¼¶Ó¦¸Ã¸ßÒ»µã */
+    HAL_NVIC_SetPriority(ETH_IRQn, 6, 0);           /* ç½‘ç»œä¸­æ–­ä¼˜å…ˆçº§åº”è¯¥é«˜ä¸€ç‚¹ */
     HAL_NVIC_EnableIRQ(ETH_IRQn);
 }
 
 /**
- * @breif       ¶ÁÈ¡ÒÔÌ«ÍøĞ¾Æ¬¼Ä´æÆ÷Öµ
- * @param       reg£º¶ÁÈ¡µÄ¼Ä´æÆ÷µØÖ·
- * @retval      ÎŞ
+ * @breif       è¯»å–ä»¥å¤ªç½‘èŠ¯ç‰‡å¯„å­˜å™¨å€¼
+ * @param       regï¼šè¯»å–çš„å¯„å­˜å™¨åœ°å€
+ * @retval      æ— 
  */
 uint32_t ethernet_read_phy(uint16_t reg)
 {
@@ -153,10 +173,10 @@ uint32_t ethernet_read_phy(uint16_t reg)
 }
 
 /**
- * @breif       ÏòÒÔÌ«ÍøĞ¾Æ¬Ö¸¶¨µØÖ·Ğ´Èë¼Ä´æÆ÷Öµ
- * @param       reg   : ÒªĞ´ÈëµÄ¼Ä´æÆ÷
- * @param       value : ÒªĞ´ÈëµÄ¼Ä´æÆ÷
- * @retval      ÎŞ
+ * @breif       å‘ä»¥å¤ªç½‘èŠ¯ç‰‡æŒ‡å®šåœ°å€å†™å…¥å¯„å­˜å™¨å€¼
+ * @param       reg   : è¦å†™å…¥çš„å¯„å­˜å™¨
+ * @param       value : è¦å†™å…¥çš„å¯„å­˜å™¨
+ * @retval      æ— 
  */
 void ethernet_write_phy(uint16_t reg, uint16_t value)
 {
@@ -166,49 +186,49 @@ void ethernet_write_phy(uint16_t reg, uint16_t value)
 }
 
 /**
- * @breif       »ñµÃÍøÂçĞ¾Æ¬µÄËÙ¶ÈÄ£Ê½
- * @param       ÎŞ
- * @retval      1:»ñÈ¡100M³É¹¦
-                0:Ê§°Ü
+ * @breif       è·å¾—ç½‘ç»œèŠ¯ç‰‡çš„é€Ÿåº¦æ¨¡å¼
+ * @param       æ— 
+ * @retval      1:è·å–100MæˆåŠŸ
+                0:å¤±è´¥
  */
 uint8_t ethernet_chip_get_speed(void)
 {
     uint8_t speed;
     #if(PHY_TYPE == LAN8720) 
-    speed = ~((ethernet_read_phy(PHY_SR) & PHY_SPEED_STATUS));         /* ´ÓLAN8720µÄ31ºÅ¼Ä´æÆ÷ÖĞ¶ÁÈ¡ÍøÂçËÙ¶ÈºÍË«¹¤Ä£Ê½ */
+    speed = ~((ethernet_read_phy(PHY_SR) & PHY_SPEED_STATUS));         /* ä»LAN8720çš„31å·å¯„å­˜å™¨ä¸­è¯»å–ç½‘ç»œé€Ÿåº¦å’ŒåŒå·¥æ¨¡å¼ */
     #elif(PHY_TYPE == SR8201F)
-    speed = ((ethernet_read_phy(PHY_SR) & PHY_SPEED_STATUS) >> 13);    /* ´ÓSR8201FµÄ0ºÅ¼Ä´æÆ÷ÖĞ¶ÁÈ¡ÍøÂçËÙ¶ÈºÍË«¹¤Ä£Ê½ */
+    speed = ((ethernet_read_phy(PHY_SR) & PHY_SPEED_STATUS) >> 13);    /* ä»SR8201Fçš„0å·å¯„å­˜å™¨ä¸­è¯»å–ç½‘ç»œé€Ÿåº¦å’ŒåŒå·¥æ¨¡å¼ */
     #elif(PHY_TYPE == YT8512C)
-    speed = ((ethernet_read_phy(PHY_SR) & PHY_SPEED_STATUS) >> 14);    /* ´ÓYT8512CµÄ17ºÅ¼Ä´æÆ÷ÖĞ¶ÁÈ¡ÍøÂçËÙ¶ÈºÍË«¹¤Ä£Ê½ */
+    speed = ((ethernet_read_phy(PHY_SR) & PHY_SPEED_STATUS) >> 14);    /* ä»YT8512Cçš„17å·å¯„å­˜å™¨ä¸­è¯»å–ç½‘ç»œé€Ÿåº¦å’ŒåŒå·¥æ¨¡å¼ */
     #elif(PHY_TYPE == RTL8201)
-    speed = ((ethernet_read_phy(PHY_SR) & PHY_SPEED_STATUS) >> 1);     /* ´ÓRTL8201µÄ16ºÅ¼Ä´æÆ÷ÖĞ¶ÁÈ¡ÍøÂçËÙ¶ÈºÍË«¹¤Ä£Ê½ */
+    speed = ((ethernet_read_phy(PHY_SR) & PHY_SPEED_STATUS) >> 1);     /* ä»RTL8201çš„16å·å¯„å­˜å™¨ä¸­è¯»å–ç½‘ç»œé€Ÿåº¦å’ŒåŒå·¥æ¨¡å¼ */
     #endif
 
     return speed;
 }
 
-extern void lwip_pkt_handle(void);                  /* ÔÚlwip_comm.cÀïÃæ¶¨Òå */
+extern void lwip_pkt_handle(void);                  /* åœ¨lwip_comm.cé‡Œé¢å®šä¹‰ */
 
 /**
- * @breif       ÖĞ¶Ï·şÎñº¯Êı
- * @param       ÎŞ
- * @retval      ÎŞ
+ * @breif       ä¸­æ–­æœåŠ¡å‡½æ•°
+ * @param       æ— 
+ * @retval      æ— 
  */
 void ETH_IRQHandler(void)
 {
     if (ethernet_get_eth_rx_size(g_eth_handler.RxDesc))
     {
-        lwip_pkt_handle();      /* ´¦ÀíÒÔÌ«ÍøÊı¾İ£¬¼´½«Êı¾İÌá½»¸øLWIP */
+        lwip_pkt_handle();      /* å¤„ç†ä»¥å¤ªç½‘æ•°æ®ï¼Œå³å°†æ•°æ®æäº¤ç»™LWIP */
     }
 
-    __HAL_ETH_DMA_CLEAR_IT(&g_eth_handler, ETH_DMA_IT_NIS);   /* Çå³ıDMAÖĞ¶Ï±êÖ¾Î» */
-    __HAL_ETH_DMA_CLEAR_IT(&g_eth_handler, ETH_DMA_IT_R);     /* Çå³ıDMA½ÓÊÕÖĞ¶Ï±êÖ¾Î» */
+    __HAL_ETH_DMA_CLEAR_IT(&g_eth_handler, ETH_DMA_IT_NIS);   /* æ¸…é™¤DMAä¸­æ–­æ ‡å¿—ä½ */
+    __HAL_ETH_DMA_CLEAR_IT(&g_eth_handler, ETH_DMA_IT_R);     /* æ¸…é™¤DMAæ¥æ”¶ä¸­æ–­æ ‡å¿—ä½ */
 }
 
 /**
- * @breif       »ñÈ¡½ÓÊÕµ½µÄÖ¡³¤¶È
- * @param       dma_rx_desc : ½ÓÊÕDMAÃèÊö·û
- * @retval      frameLength : ½ÓÊÕµ½µÄÖ¡³¤¶È
+ * @breif       è·å–æ¥æ”¶åˆ°çš„å¸§é•¿åº¦
+ * @param       dma_rx_desc : æ¥æ”¶DMAæè¿°ç¬¦
+ * @retval      frameLength : æ¥æ”¶åˆ°çš„å¸§é•¿åº¦
  */
 uint32_t  ethernet_get_eth_rx_size(ETH_DMADescTypeDef *dma_rx_desc)
 {
@@ -225,39 +245,39 @@ uint32_t  ethernet_get_eth_rx_size(ETH_DMADescTypeDef *dma_rx_desc)
 }
 
 /**
- * @breif       ÎªETHµ×²ãÇı¶¯ÉêÇëÄÚ´æ
- * @param       ÎŞ
- * @retval      0,Õı³£
- *              1,Ê§°Ü
+ * @breif       ä¸ºETHåº•å±‚é©±åŠ¨ç”³è¯·å†…å­˜
+ * @param       æ— 
+ * @retval      0,æ­£å¸¸
+ *              1,å¤±è´¥
  */
 uint8_t ethernet_mem_malloc(void)
 {
     if ((g_eth_dma_rx_dscr_tab || g_eth_dma_tx_dscr_tab || g_eth_rx_buf || g_eth_tx_buf) == NULL)
     {
-        g_eth_dma_rx_dscr_tab = mymalloc(SRAMIN, ETH_RXBUFNB * sizeof(ETH_DMADescTypeDef));         /* ÉêÇëÄÚ´æ */
-        g_eth_dma_tx_dscr_tab = mymalloc(SRAMIN, ETH_TXBUFNB * sizeof(ETH_DMADescTypeDef));         /* ÉêÇëÄÚ´æ */
-        g_eth_rx_buf = mymalloc(SRAMIN, ETH_RX_BUF_SIZE * ETH_RXBUFNB);                             /* ÉêÇëÄÚ´æ */
-        g_eth_tx_buf = mymalloc(SRAMIN, ETH_TX_BUF_SIZE * ETH_TXBUFNB);                             /* ÉêÇëÄÚ´æ */
+        g_eth_dma_rx_dscr_tab = mymalloc(SRAMIN, ETH_RXBUFNB * sizeof(ETH_DMADescTypeDef));         /* ç”³è¯·å†…å­˜ */
+        g_eth_dma_tx_dscr_tab = mymalloc(SRAMIN, ETH_TXBUFNB * sizeof(ETH_DMADescTypeDef));         /* ç”³è¯·å†…å­˜ */
+        g_eth_rx_buf = mymalloc(SRAMIN, ETH_RX_BUF_SIZE * ETH_RXBUFNB);                             /* ç”³è¯·å†…å­˜ */
+        g_eth_tx_buf = mymalloc(SRAMIN, ETH_TX_BUF_SIZE * ETH_TXBUFNB);                             /* ç”³è¯·å†…å­˜ */
         
         if (!(uint32_t)&g_eth_dma_rx_dscr_tab || !(uint32_t)&g_eth_dma_tx_dscr_tab || !(uint32_t)&g_eth_rx_buf || !(uint32_t)&g_eth_tx_buf)
         {
             ethernet_mem_free();
-            return 1;                                                                               /* ÉêÇëÊ§°Ü */
+            return 1;                                                                               /* ç”³è¯·å¤±è´¥ */
         }
     }
 
-    return 0;       /* ÉêÇë³É¹¦ */
+    return 0;       /* ç”³è¯·æˆåŠŸ */
 }
 
 /**
- * @breif       ÊÍ·ÅETH µ×²ãÇı¶¯ÉêÇëµÄÄÚ´æ
- * @param       ÎŞ
- * @retval      ÎŞ
+ * @breif       é‡Šæ”¾ETH åº•å±‚é©±åŠ¨ç”³è¯·çš„å†…å­˜
+ * @param       æ— 
+ * @retval      æ— 
  */
 void ethernet_mem_free(void)
 {
-    myfree(SRAMIN, g_eth_dma_rx_dscr_tab);  /* ÊÍ·ÅÄÚ´æ */
-    myfree(SRAMIN, g_eth_dma_tx_dscr_tab);  /* ÊÍ·ÅÄÚ´æ */
-    myfree(SRAMIN, g_eth_rx_buf);           /* ÊÍ·ÅÄÚ´æ */
-    myfree(SRAMIN, g_eth_tx_buf);           /* ÊÍ·ÅÄÚ´æ */
+    myfree(SRAMIN, g_eth_dma_rx_dscr_tab);  /* é‡Šæ”¾å†…å­˜ */
+    myfree(SRAMIN, g_eth_dma_tx_dscr_tab);  /* é‡Šæ”¾å†…å­˜ */
+    myfree(SRAMIN, g_eth_rx_buf);           /* é‡Šæ”¾å†…å­˜ */
+    myfree(SRAMIN, g_eth_tx_buf);           /* é‡Šæ”¾å†…å­˜ */
 }

@@ -263,10 +263,10 @@
 #define PHY_MISR_LINK_INT_EN            ((uint16_t)0x0020)  /*!< Enable Interrupt on change of link status       */
 #define PHY_LINK_INTERRUPT              ((uint16_t)0x2000)  /*!< PHY link status interrupt mask                  */
 
-/* Íø¿¨PHYµØÖ·ÉèÖÃ */
+/* ç½‘å¡PHYåœ°å€è®¾ç½® */
 #define ETHERNET_PHY_ADDRESS              0x00
 
-/* Ñ¡ÔñPHYÐ¾Æ¬ */
+/* é€‰æ‹©PHYèŠ¯ç‰‡ */
 #define LAN8720                          0
 #define SR8201F                          1
 #define YT8512C                          2

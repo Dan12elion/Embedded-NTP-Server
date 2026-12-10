@@ -10,42 +10,50 @@
 #include "./BSP/LCD/lcd.h"
 
 #include "rtc.h"
+#include "app_config.h"
 
-#include "gnss.h"
+RTC_HandleTypeDef g_rtc_handle;  /* RTCå¥æŸ„ */
+volatile uint8_t g_rtc_time_valid = 0;      /* RTC æ˜¯å¦å·²æŒ‰ GNSS æˆæ—¶é…ç½®å®Œæˆ */
 
-RTC_HandleTypeDef g_rtc_handle;  /* RTC¾ä±ú */
+/* 1 Hz(ç§’) å›è°ƒï¼šç”±æ—¶é—´æœåŠ¡æ³¨å†Œï¼Œé¿å… BSP åå‘ä¾èµ–ä¸Šå±‚ä¸šåŠ¡ï¼ˆè¯„å®¡ Â§3.2 / é˜¶æ®µ 2ï¼‰ */
+static void (*s_1hz_callback)(void) = 0;
+
+void rtc_set_1hz_callback(void (*cb)(void))
+{
+    s_1hz_callback = cb;
+}
 
 /**
- * @brief       RTCĞ´Èëºó±¸ÇøÓòSRAM
- * @param       bkrx : ºó±¸Çø¼Ä´æÆ÷±àºÅ,·¶Î§:0~31
- *                     ¶ÔÓ¦ RTC_BKP_DR0~RTC_BKP_DR31
- * @param       data : ÒªĞ´ÈëµÄÊı¾İ,32Î»³¤¶È
- * @retval      ÎŞ
+ * @brief       RTCå†™å…¥åå¤‡åŒºåŸŸSRAM
+ * @param       bkrx : åå¤‡åŒºå¯„å­˜å™¨ç¼–å·,èŒƒå›´:0~31
+ *                     å¯¹åº” RTC_BKP_DR0~RTC_BKP_DR31
+ * @param       data : è¦å†™å…¥çš„æ•°æ®,32ä½é•¿åº¦
+ * @retval      æ— 
  */
 void rtc_write_bkr(uint32_t bkrx, uint32_t data)
 {
-    HAL_PWR_EnableBkUpAccess();     /* È¡Ïû±¸·İÇøĞ´±£»¤ */
+    HAL_PWR_EnableBkUpAccess();     /* å–æ¶ˆå¤‡ä»½åŒºå†™ä¿æŠ¤ */
     HAL_RTCEx_BKUPWrite(&g_rtc_handle, bkrx, data);
 }
 
 /**
- * @brief       RTC¶ÁÈ¡ºó±¸ÇøÓòSRAM
- * @param       bkrx : ºó±¸Çø¼Ä´æÆ÷±àºÅ,·¶Î§:0~31
- * @retval      ¶ÁÈ¡µ½µÄÖµ
+ * @brief       RTCè¯»å–åå¤‡åŒºåŸŸSRAM
+ * @param       bkrx : åå¤‡åŒºå¯„å­˜å™¨ç¼–å·,èŒƒå›´:0~31
+ * @retval      è¯»å–åˆ°çš„å€¼
  */
 uint32_t rtc_read_bkr(uint32_t bkrx)
 {
     uint32_t temp = 0;
     temp = HAL_RTCEx_BKUPRead(&g_rtc_handle, bkrx);
-    return temp; /* ·µ»Ø¶ÁÈ¡µ½µÄÖµ */
+    return temp; /* è¿”å›è¯»å–åˆ°çš„å€¼ */
 }
 
 /**
- * @brief       RTCÊ±¼äÉèÖÃ
- * @param       hour,min,sec: Ğ¡Ê±,·ÖÖÓ,ÃëÖÓ
+ * @brief       RTCæ—¶é—´è®¾ç½®
+ * @param       hour,min,sec: å°æ—¶,åˆ†é’Ÿ,ç§’é’Ÿ
  * @param       ampm        : AM/PM, 0=AM/24H; 1=PM/12H
- * @retval      0,³É¹¦
- *              ÆäËû,Òì³£×´Ì¬
+ * @retval      0,æˆåŠŸ
+ *              å…¶ä»–,å¼‚å¸¸çŠ¶æ€
  */
 HAL_StatusTypeDef rtc_set_time(uint8_t hour, uint8_t min, uint8_t sec, uint8_t ampm)
 {
@@ -61,11 +69,11 @@ HAL_StatusTypeDef rtc_set_time(uint8_t hour, uint8_t min, uint8_t sec, uint8_t a
 }
 
 /**
- * @brief       RTCÈÕÆÚÉèÖÃ
- * @param       year,month,date : Äê(0~99),ÔÂ(1~12),ÈÕ(0~31)
- * @param       week            : ĞÇÆÚ(1~7,0,·Ç·¨!)
- * @retval      0,³É¹¦
- *              ÆäËû,Òì³£×´Ì¬
+ * @brief       RTCæ—¥æœŸè®¾ç½®
+ * @param       year,month,date : å¹´(0~99),æœˆ(1~12),æ—¥(0~31)
+ * @param       week            : æ˜ŸæœŸ(1~7,0,éæ³•!)
+ * @retval      0,æˆåŠŸ
+ *              å…¶ä»–,å¼‚å¸¸çŠ¶æ€
  */
 HAL_StatusTypeDef rtc_set_date(uint8_t year, uint8_t month, uint8_t date, uint8_t week)
 {
@@ -79,10 +87,10 @@ HAL_StatusTypeDef rtc_set_date(uint8_t year, uint8_t month, uint8_t date, uint8_
 }
 
 /**
- * @brief       »ñÈ¡RTCÊ±¼ä
- * @param       *hour,*min,*sec : Ğ¡Ê±,·ÖÖÓ,ÃëÖÓ
+ * @brief       è·å–RTCæ—¶é—´
+ * @param       *hour,*min,*sec : å°æ—¶,åˆ†é’Ÿ,ç§’é’Ÿ
  * @param       *ampm           : AM/PM,0=AM/24H,1=PM/12H.
- * @retval      ÎŞ
+ * @retval      æ— 
  */
 void rtc_get_time(uint8_t *hour, uint8_t *min, uint8_t *sec, uint8_t *ampm)
 {
@@ -98,9 +106,9 @@ void rtc_get_time(uint8_t *hour, uint8_t *min, uint8_t *sec, uint8_t *ampm)
 }
 
 /**
- * @brief       »ñÈ¡RTCÊ±¼ä
- * @param       *subsec : ºÁÃë
- * @retval      ÎŞ
+ * @brief       è·å–RTCæ—¶é—´
+ * @param       *subsec : æ¯«ç§’
+ * @retval      æ— 
  */
 void rtc_get_subsec(uint32_t *subsectik)
 {
@@ -113,10 +121,10 @@ void rtc_get_subsec(uint32_t *subsectik)
 }
 
 /**
- * @brief       »ñÈ¡RTCÈÕÆÚ
- * @param       *year,*mon,*date: Äê,ÔÂ,ÈÕ
- * @param       *week           : ĞÇÆÚ
- * @retval      ÎŞ
+ * @brief       è·å–RTCæ—¥æœŸ
+ * @param       *year,*mon,*date: å¹´,æœˆ,æ—¥
+ * @param       *week           : æ˜ŸæœŸ
+ * @retval      æ— 
  */
 void rtc_get_date(uint8_t *year, uint8_t *month, uint8_t *date, uint8_t *week)
 {
@@ -130,13 +138,13 @@ void rtc_get_date(uint8_t *year, uint8_t *month, uint8_t *date, uint8_t *week)
     *week = rtc_date_handle.WeekDay;
 }
 
-/* ÔÂĞŞÕıÊı¾İ±í */
+/* æœˆä¿®æ­£æ•°æ®è¡¨ */
 uint8_t const table_week[12] = {0, 3, 3, 6, 1, 4, 6, 2, 5, 0, 3, 5};
 
 /**
- * @breif       »ñµÃÏÖÔÚÊÇĞÇÆÚ¼¸, ÊäÈë¹«ÀúÈÕÆÚµÃµ½ĞÇÆÚ(Ö»ÔÊĞí1901-2099Äê)
- * @param       year,month,day : ¹«ÀúÄêÔÂÈÕ
- * @retval      ĞÇÆÚºÅ(1~7,´ú±íÖÜ1~ÖÜÈÕ)
+ * @breif       è·å¾—ç°åœ¨æ˜¯æ˜ŸæœŸå‡ , è¾“å…¥å…¬å†æ—¥æœŸå¾—åˆ°æ˜ŸæœŸ(åªå…è®¸1901-2099å¹´)
+ * @param       year,month,day : å…¬å†å¹´æœˆæ—¥
+ * @retval      æ˜ŸæœŸå·(1~7,ä»£è¡¨å‘¨1~å‘¨æ—¥)
  */
 uint8_t rtc_get_week(uint16_t year, uint8_t month, uint8_t day)
 {
@@ -146,13 +154,13 @@ uint8_t rtc_get_week(uint16_t year, uint8_t month, uint8_t day)
     yearH = year / 100;
     yearL = year % 100;
 
-    /*  Èç¹ûÎª21ÊÀ¼Í,Äê·İÊı¼Ó100 */
+    /*  å¦‚æœä¸º21ä¸–çºª,å¹´ä»½æ•°åŠ 100 */
     if (yearH > 19)
     {
         yearL += 100;
     }
 
-    /*  Ëù¹ıÈòÄêÊıÖ»Ëã1900ÄêÖ®ºóµÄ */
+    /*  æ‰€è¿‡é—°å¹´æ•°åªç®—1900å¹´ä¹‹åçš„ */
     temp = yearL + yearL / 4;
     temp = temp % 7;
     temp = temp + day + table_week[month - 1];
@@ -173,64 +181,128 @@ uint8_t rtc_get_week(uint16_t year, uint8_t month, uint8_t day)
 }
 
 /**
- * @brief       RTC³õÊ¼»¯
+ * @brief       åˆ¤æ–­é—°å¹´
+ * @param       year : å®Œæ•´å…¬å†å¹´(å¦‚ 2024)
+ * @retval      1,é—°å¹´; 0,å¹³å¹´
+ */
+static uint8_t rtc_is_leap_year(uint16_t year)
+{
+    return ((((year % 4) == 0) && ((year % 100) != 0)) || ((year % 400) == 0)) ? 1 : 0;
+}
+
+/**
+ * @brief       è·å–æŸæœˆçš„å¤©æ•°
+ * @param       year : å®Œæ•´å…¬å†å¹´(å¦‚ 2024)
+ * @param       month: æœˆä»½(1~12)
+ * @retval      è¯¥æœˆå¤©æ•°
+ */
+static uint8_t rtc_days_in_month(uint16_t year, uint8_t month)
+{
+    static const uint8_t days[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+
+    if ((month < 1) || (month > 12))
+    {
+        return 31;
+    }
+    if ((month == 2) && rtc_is_leap_year(year))
+    {
+        return 29;
+    }
+    return days[month - 1];
+}
+
+/**
+ * @brief       UTC æ—¶é—´æ¢ç®—ä¸ºä¸œå…«åŒºæœ¬åœ°æ—¶é—´(å«è·¨æ—¥/è·¨æœˆ/è·¨å¹´è¿›ä½)
+ * @note        year ä¸º 2 ä½å¹´ä»½(0~99)ï¼Œä¸ rtc_set_date çš„çº¦å®šä¸€è‡´ï¼›
+ *              è·¨æ—¥æ—¶æ˜ŸæœŸé¡ºå»¶ä¸€å¤©(1~7,1=å‘¨ä¸€)
+ * @param       *year,*month,*day,*hour : è¾“å…¥ UTC æ—¶é—´ï¼Œè¾“å‡ºæœ¬åœ°æ—¶é—´
+ * @param       *week                   : è¾“å…¥ UTC å½“å¤©æ˜ŸæœŸï¼Œè¾“å‡ºå½“åœ°æ˜ŸæœŸ(å¯ä¸º NULL)
+ * @retval      æ— 
+ */
+void rtc_utc_to_local8(uint16_t *year, uint8_t *month, uint8_t *day,
+                       uint8_t *hour, uint8_t *week)
+{
+    uint16_t full_year;
+
+    if ((year == NULL) || (month == NULL) || (day == NULL) || (hour == NULL))
+    {
+        return;
+    }
+
+    *hour += APP_TZ_OFFSET_HOURS;                                         /* ä¸œå…«åŒº: UTC+8 */
+    if (*hour < 24)
+    {
+        return;                                         /* æœªè·¨æ—¥, æ—¥æœŸä¸å˜ */
+    }
+
+    *hour -= 24;                                        /* è·¨æ—¥ */
+    if (week != NULL)
+    {
+        *week = (*week >= 7) ? 1 : (uint8_t)(*week + 1);
+    }
+
+    (*day)++;
+    full_year = (uint16_t)(2000 + *year);
+    if (*day > rtc_days_in_month(full_year, *month))    /* è·¨æœˆ */
+    {
+        *day = 1;
+        (*month)++;
+        if (*month > 12)                                /* è·¨å¹´ */
+        {
+            *month = 1;
+            *year = (uint16_t)((*year + 1) % 100);
+        }
+    }
+}
+
+/**
+ * @brief       RTCåˆå§‹åŒ–
  *   @note
- *              Ä¬ÈÏ³¢ÊÔÊ¹ÓÃLSE,µ±LSEÆô¶¯Ê§°Üºó,ÇĞ»»ÎªLSI.
- *              Í¨¹ıBKP¼Ä´æÆ÷0µÄÖµ,¿ÉÒÔÅĞ¶ÏRTCÊ¹ÓÃµÄÊÇLSE/LSI:
- *              µ±BKP0==0x5050Ê±,Ê¹ÓÃµÄÊÇLSE
- *              µ±BKP0==0x5051Ê±,
- *              ×¢Òâ:ÇĞ»»LSI/LSE½«µ¼ÖÂÊ±¼ä/ÈÕÆÚ¶ªÊ§,ÇĞ»»ºóĞèÖØĞÂÉèÖÃ.
+ *              é»˜è®¤å°è¯•ä½¿ç”¨LSE,å½“LSEå¯åŠ¨å¤±è´¥å,åˆ‡æ¢ä¸ºLSI.
+ *              é€šè¿‡BKPå¯„å­˜å™¨0çš„å€¼,å¯ä»¥åˆ¤æ–­RTCä½¿ç”¨çš„æ˜¯LSE/LSI:
+ *              å½“BKP0==0x5050æ—¶,ä½¿ç”¨çš„æ˜¯LSE
+ *              å½“BKP0==0x5051æ—¶,
+ *              æ³¨æ„:åˆ‡æ¢LSI/LSEå°†å¯¼è‡´æ—¶é—´/æ—¥æœŸä¸¢å¤±,åˆ‡æ¢åéœ€é‡æ–°è®¾ç½®.
  *
- * @param       ÎŞ
- * @retval      0,³É¹¦
- *              1,½øÈë³õÊ¼»¯Ä£Ê½Ê§°Ü
+ * @param       æ— 
+ * @retval      0,æˆåŠŸ
+ *              1,è¿›å…¥åˆå§‹åŒ–æ¨¡å¼å¤±è´¥
  */
 uint8_t rtc_init(void)
 {
 //    uint16_t bkpflag = 0;
     
-    __HAL_RCC_RTC_ENABLE();     /* RTCÊ¹ÄÜ */
-    HAL_PWR_EnableBkUpAccess(); /* È¡Ïû±¸·İÇøÓòĞ´±£»¤ */
-    __HAL_RCC_PWR_CLK_ENABLE(); /* Ê¹ÄÜµçÔ´Ê±ÖÓPWR */
+    __HAL_RCC_RTC_ENABLE();     /* RTCä½¿èƒ½ */
+    HAL_PWR_EnableBkUpAccess(); /* å–æ¶ˆå¤‡ä»½åŒºåŸŸå†™ä¿æŠ¤ */
+    __HAL_RCC_PWR_CLK_ENABLE(); /* ä½¿èƒ½ç”µæºæ—¶é’ŸPWR */
     
     g_rtc_handle.Instance 			 = RTC;
-    g_rtc_handle.Init.HourFormat     = RTC_HOURFORMAT_24;   		/* RTCÉèÖÃÎª24Ğ¡Ê±¸ñÊ½ */
-    g_rtc_handle.Init.AsynchPrediv   = 0x1F;              			/* RTCÒì²½·ÖÆµÏµÊı(1~0x7F) */
-    g_rtc_handle.Init.SynchPrediv 	 = 0x3FF;               		/* RTCÍ¬²½·ÖÆµÏµÊı(0~0x7FFF) */
+    g_rtc_handle.Init.HourFormat     = RTC_HOURFORMAT_24;   		/* RTCè®¾ç½®ä¸º24å°æ—¶æ ¼å¼ */
+    g_rtc_handle.Init.AsynchPrediv   = 0x1F;              			/* RTCå¼‚æ­¥åˆ†é¢‘ç³»æ•°(1~0x7F) */
+    g_rtc_handle.Init.SynchPrediv 	 = 0x3FF;               		/* RTCåŒæ­¥åˆ†é¢‘ç³»æ•°(0~0x7FFF) */
     g_rtc_handle.Init.OutPut 		 = RTC_OUTPUT_WAKEUP;
     g_rtc_handle.Init.OutPutPolarity = RTC_OUTPUT_POLARITY_HIGH;
     g_rtc_handle.Init.OutPutType 	 = RTC_OUTPUT_TYPE_OPENDRAIN;
 
-    /* ¼ì²éÊÇ²»ÊÇµÚÒ»´ÎÅäÖÃÊ±ÖÓ */
-//    bkpflag = rtc_read_bkr(0);                /* ¶ÁÈ¡BKP0µÄÖµ */
+    /* æ£€æŸ¥æ˜¯ä¸æ˜¯ç¬¬ä¸€æ¬¡é…ç½®æ—¶é’Ÿ */
+//    bkpflag = rtc_read_bkr(0);                /* è¯»å–BKP0çš„å€¼ */
 
     if (HAL_RTC_Init(&g_rtc_handle) != HAL_OK)
     {
         return 1;
     }
 
-    if (  Save_Data.isParseData ==  true  /*(bkpflag != 0x5050) && (bkpflag != 0x5051)*/ )     /* Ö®Ç°Î´³õÊ¼»¯¹ı, ÖØĞÂÅäÖÃ */
-    {
-        rtc_set_time(g_time.hour + 8, 
-					 g_time.minute, 
-					 g_time.second, 
-					 RTC_HOURFORMAT12_AM);   /* ÉèÖÃÊ±¼ä, ¸ù¾İÊµ¼ÊÊ±¼äĞŞ¸Ä */
-		
-        rtc_set_date(g_time.year , 
-					 g_time.month, 
-					 g_time.day, 
-					 rtc_get_week(g_time.year, 
-								  g_time.month, 
-								  g_time.day   ));    /* ÉèÖÃÈÕÆÚ */
-    }
+    /* æ—¶é—´å†™å…¥ç”±è°ƒç”¨æ–¹ï¼ˆæ—¶é—´æœåŠ¡ï¼‰é€šè¿‡ rtc_set_utc_unix() å®Œæˆï¼š
+     * æœ¬å‡½æ•°åªè´Ÿè´£ RTC ç¡¬ä»¶åˆå§‹åŒ–ï¼Œä¸å†å¼•ç”¨ gnss.h çš„ Save_Data/g_timeï¼ˆé˜¶æ®µ 2 è§£è€¦ï¼‰ã€‚
+     * é¦–æ¬¡æˆæ—¶ï¼šparser_task åœ¨ rtc_init() åè°ƒç”¨ rtc_set_utc_unix(g_gnss_unix_sec)ã€‚ */
     return 0;
 }
 
 /**
- * @brief       RTCµ×²ãÇı¶¯, Ê±ÖÓÅäÖÃ
- * @param       hrtc : RTC¾ä±ú
- * @note        ´Ëº¯Êı»á±»HAL_RTC_Init()µ÷ÓÃ
- * @retval      ÎŞ
+ * @brief       RTCåº•å±‚é©±åŠ¨, æ—¶é’Ÿé…ç½®
+ * @param       hrtc : RTCå¥æŸ„
+ * @note        æ­¤å‡½æ•°ä¼šè¢«HAL_RTC_Init()è°ƒç”¨
+ * @retval      æ— 
  */
 void HAL_RTC_MspInit(RTC_HandleTypeDef* hrtc)
 {
@@ -239,75 +311,75 @@ void HAL_RTC_MspInit(RTC_HandleTypeDef* hrtc)
     RCC_OscInitTypeDef rcc_osc_init_handle;
     RCC_PeriphCLKInitTypeDef rcc_periphclk_init_handle;
 
-    __HAL_RCC_RTC_ENABLE();     /* RTCÊ¹ÄÜ */
-    HAL_PWR_EnableBkUpAccess(); /* È¡Ïû±¸·İÇøÓòĞ´±£»¤ */
-    __HAL_RCC_PWR_CLK_ENABLE(); /* Ê¹ÄÜµçÔ´Ê±ÖÓPWR */
-    __HAL_RCC_RTC_ENABLE();     /* RTCÊ¹ÄÜ */
+    __HAL_RCC_RTC_ENABLE();     /* RTCä½¿èƒ½ */
+    HAL_PWR_EnableBkUpAccess(); /* å–æ¶ˆå¤‡ä»½åŒºåŸŸå†™ä¿æŠ¤ */
+    __HAL_RCC_PWR_CLK_ENABLE(); /* ä½¿èƒ½ç”µæºæ—¶é’ŸPWR */
+    __HAL_RCC_RTC_ENABLE();     /* RTCä½¿èƒ½ */
 
-    /* Ê¹ÓÃ¼Ä´æÆ÷µÄ·½Ê½È¥¼ì²âLSEÊÇ·ñ¿ÉÒÔÕı³£¹¤×÷ */
-    RCC->BDCR |= 1 << 0;        /* ³¢ÊÔ¿ªÆôLSE */
+    /* ä½¿ç”¨å¯„å­˜å™¨çš„æ–¹å¼å»æ£€æµ‹LSEæ˜¯å¦å¯ä»¥æ­£å¸¸å·¥ä½œ */
+    RCC->BDCR |= 1 << 0;        /* å°è¯•å¼€å¯LSE */
 
-    while (retry && ((RCC->BDCR & 0x02) == 0))  /* µÈ´ıLSE×¼±¸ºÃ */
+    while (retry && ((RCC->BDCR & 0x02) == 0))  /* ç­‰å¾…LSEå‡†å¤‡å¥½ */
     {
         retry--;
         delay_ms(5);
     }
     
-    if (retry == 0)     /* LSEÆğÕñÊ§°Ü Ê¹ÓÃLSI */
+    if (retry == 0)     /* LSEèµ·æŒ¯å¤±è´¥ ä½¿ç”¨LSI */
     {
-        rcc_osc_init_handle.OscillatorType = RCC_OSCILLATORTYPE_LSI;  /* Ñ¡ÔñÒªÅäÖÃµÄÕñµ´Æ÷ */
-        rcc_osc_init_handle.LSIState = RCC_LSI_ON;                    /* LSI×´Ì¬£º¿ªÆô */
-        rcc_osc_init_handle.PLL.PLLState = RCC_PLL_NONE;              /* PLLÎŞÅäÖÃ */
-        HAL_RCC_OscConfig(&rcc_osc_init_handle);                      /* ÅäÖÃÉèÖÃµÄrcc_oscinitstruct */
+        rcc_osc_init_handle.OscillatorType = RCC_OSCILLATORTYPE_LSI;  /* é€‰æ‹©è¦é…ç½®çš„æŒ¯è¡å™¨ */
+        rcc_osc_init_handle.LSIState = RCC_LSI_ON;                    /* LSIçŠ¶æ€ï¼šå¼€å¯ */
+        rcc_osc_init_handle.PLL.PLLState = RCC_PLL_NONE;              /* PLLæ— é…ç½® */
+        HAL_RCC_OscConfig(&rcc_osc_init_handle);                      /* é…ç½®è®¾ç½®çš„rcc_oscinitstruct */
 
-        rcc_periphclk_init_handle.PeriphClockSelection = RCC_PERIPHCLK_RTC; /* Ñ¡ÔñÒªÅäÖÃÍâÉè RTC */
-        rcc_periphclk_init_handle.RTCClockSelection = RCC_RTCCLKSOURCE_LSI; /* RTCÊ±ÖÓÔ´Ñ¡ÔñLSI */
-        HAL_RCCEx_PeriphCLKConfig(&rcc_periphclk_init_handle);              /* ÅäÖÃÉèÖÃµÄrcc_periphclkinitstruct */
+        rcc_periphclk_init_handle.PeriphClockSelection = RCC_PERIPHCLK_RTC; /* é€‰æ‹©è¦é…ç½®å¤–è®¾ RTC */
+        rcc_periphclk_init_handle.RTCClockSelection = RCC_RTCCLKSOURCE_LSI; /* RTCæ—¶é’Ÿæºé€‰æ‹©LSI */
+        HAL_RCCEx_PeriphCLKConfig(&rcc_periphclk_init_handle);              /* é…ç½®è®¾ç½®çš„rcc_periphclkinitstruct */
         rtc_write_bkr(0, 0x5051);
     }
     else
     {
-        rcc_osc_init_handle.OscillatorType = RCC_OSCILLATORTYPE_LSE;        /* Ñ¡ÔñÒªÅäÖÃµÄÕñµ´Æ÷ */
-        rcc_osc_init_handle.PLL.PLLState = RCC_PLL_NONE;                    /* PLL²»ÅäÖÃ */
-        rcc_osc_init_handle.LSEState = RCC_LSE_ON;                          /* LSE×´Ì¬:¿ªÆô */
-        HAL_RCC_OscConfig(&rcc_osc_init_handle);                            /* ÅäÖÃÉèÖÃµÄrcc_oscinitstruct */
+        rcc_osc_init_handle.OscillatorType = RCC_OSCILLATORTYPE_LSE;        /* é€‰æ‹©è¦é…ç½®çš„æŒ¯è¡å™¨ */
+        rcc_osc_init_handle.PLL.PLLState = RCC_PLL_NONE;                    /* PLLä¸é…ç½® */
+        rcc_osc_init_handle.LSEState = RCC_LSE_ON;                          /* LSEçŠ¶æ€:å¼€å¯ */
+        HAL_RCC_OscConfig(&rcc_osc_init_handle);                            /* é…ç½®è®¾ç½®çš„rcc_oscinitstruct */
 
-        rcc_periphclk_init_handle.PeriphClockSelection = RCC_PERIPHCLK_RTC; /* Ñ¡ÔñÒªÅäÖÃÍâÉèRTC */
-        rcc_periphclk_init_handle.RTCClockSelection = RCC_RTCCLKSOURCE_LSE; /* RTCÊ±ÖÓÔ´Ñ¡ÔñLSE */
-        HAL_RCCEx_PeriphCLKConfig(&rcc_periphclk_init_handle);              /* ÅäÖÃÉèÖÃµÄrcc_periphclkinitstruct */
+        rcc_periphclk_init_handle.PeriphClockSelection = RCC_PERIPHCLK_RTC; /* é€‰æ‹©è¦é…ç½®å¤–è®¾RTC */
+        rcc_periphclk_init_handle.RTCClockSelection = RCC_RTCCLKSOURCE_LSE; /* RTCæ—¶é’Ÿæºé€‰æ‹©LSE */
+        HAL_RCCEx_PeriphCLKConfig(&rcc_periphclk_init_handle);              /* é…ç½®è®¾ç½®çš„rcc_periphclkinitstruct */
         rtc_write_bkr(0, 0x5050);
     }
 }
 
 /**
- * @breif       ÉèÖÃÄÖÖÓÊ±¼ä(°´ĞÇÆÚÄÖÁå,24Ğ¡Ê±ÖÆ)
- * @param       week        : ĞÇÆÚ¼¸(1~7) 
- * @param       hour,min,sec: Ğ¡Ê±,·ÖÖÓ,ÃëÖÓ
- * @retval      ÎŞ
+ * @breif       è®¾ç½®é—¹é’Ÿæ—¶é—´(æŒ‰æ˜ŸæœŸé—¹é“ƒ,24å°æ—¶åˆ¶)
+ * @param       week        : æ˜ŸæœŸå‡ (1~7) 
+ * @param       hour,min,sec: å°æ—¶,åˆ†é’Ÿ,ç§’é’Ÿ
+ * @retval      æ— 
  */
 void rtc_set_alarma(uint8_t week, uint8_t hour, uint8_t min, uint8_t sec)
 {
     RTC_AlarmTypeDef rtc_alarm_handle;
     
-    rtc_alarm_handle.AlarmTime.Hours = hour;                                /* Ğ¡Ê± */
-    rtc_alarm_handle.AlarmTime.Minutes = min;                               /* ·ÖÖÓ */
-    rtc_alarm_handle.AlarmTime.Seconds = sec;                               /* Ãë */
+    rtc_alarm_handle.AlarmTime.Hours = hour;                                /* å°æ—¶ */
+    rtc_alarm_handle.AlarmTime.Minutes = min;                               /* åˆ†é’Ÿ */
+    rtc_alarm_handle.AlarmTime.Seconds = sec;                               /* ç§’ */
     rtc_alarm_handle.AlarmTime.SubSeconds = 0;
     rtc_alarm_handle.AlarmTime.TimeFormat = RTC_HOURFORMAT12_AM;
     
-    rtc_alarm_handle.AlarmMask = RTC_ALARMMASK_NONE;                        /* ¾«È·Æ¥ÅäĞÇÆÚ, Ê±·ÖÃë */
+    rtc_alarm_handle.AlarmMask = RTC_ALARMMASK_NONE;                        /* ç²¾ç¡®åŒ¹é…æ˜ŸæœŸ, æ—¶åˆ†ç§’ */
     rtc_alarm_handle.AlarmSubSecondMask = RTC_ALARMSUBSECONDMASK_NONE;
-    rtc_alarm_handle.AlarmDateWeekDaySel = RTC_ALARMDATEWEEKDAYSEL_WEEKDAY; /* °´ĞÇÆÚ */
-    rtc_alarm_handle.AlarmDateWeekDay = week;                               /* ĞÇÆÚ */
-    rtc_alarm_handle.Alarm = RTC_ALARM_A;                                   /* ÄÖÖÓA */
+    rtc_alarm_handle.AlarmDateWeekDaySel = RTC_ALARMDATEWEEKDAYSEL_WEEKDAY; /* æŒ‰æ˜ŸæœŸ */
+    rtc_alarm_handle.AlarmDateWeekDay = week;                               /* æ˜ŸæœŸ */
+    rtc_alarm_handle.Alarm = RTC_ALARM_A;                                   /* é—¹é’ŸA */
     HAL_RTC_SetAlarm_IT(&g_rtc_handle, &rtc_alarm_handle, RTC_FORMAT_BIN);
     
-    HAL_NVIC_SetPriority(RTC_Alarm_IRQn, 1, 2);   /* ÇÀÕ¼ÓÅÏÈ¼¶1,×ÓÓÅÏÈ¼¶2 */
+    HAL_NVIC_SetPriority(RTC_Alarm_IRQn, 1, 2);   /* æŠ¢å ä¼˜å…ˆçº§1,å­ä¼˜å…ˆçº§2 */
     HAL_NVIC_EnableIRQ(RTC_Alarm_IRQn);
 }
 
 /**
- * @breif       ÖÜÆÚĞÔ»½ĞÑ¶¨Ê±Æ÷ÉèÖÃ
+ * @breif       å‘¨æœŸæ€§å”¤é†’å®šæ—¶å™¨è®¾ç½®
  * @param       wksel
  *   @arg       RTC_WAKEUPCLOCK_RTCCLK_DIV16        ((uint32_t)0x00000000)
  *   @arg       RTC_WAKEUPCLOCK_RTCCLK_DIV8         ((uint32_t)0x00000001)
@@ -316,24 +388,24 @@ void rtc_set_alarma(uint8_t week, uint8_t hour, uint8_t min, uint8_t sec)
  *   @arg       RTC_WAKEUPCLOCK_CK_SPRE_16BITS      ((uint32_t)0x00000004)
  *   @arg       RTC_WAKEUPCLOCK_CK_SPRE_17BITS      ((uint32_t)0x00000006)
  * @note        000,RTC/16;001,RTC/8;010,RTC/4;011,RTC/2;
- * @note        ×¢Òâ:RTC¾ÍÊÇRTCµÄÊ±ÖÓÆµÂÊ,¼´RTCCLK!
- * @param       cnt: ×Ô¶¯ÖØ×°ÔØÖµ.¼õµ½0,²úÉúÖĞ¶Ï.
- * @retval      ÎŞ
+ * @note        æ³¨æ„:RTCå°±æ˜¯RTCçš„æ—¶é’Ÿé¢‘ç‡,å³RTCCLK!
+ * @param       cnt: è‡ªåŠ¨é‡è£…è½½å€¼.å‡åˆ°0,äº§ç”Ÿä¸­æ–­.
+ * @retval      æ— 
  */
 void rtc_set_wakeup(uint8_t wksel, uint16_t cnt)
 { 
-    __HAL_RTC_WAKEUPTIMER_CLEAR_FLAG(&g_rtc_handle, RTC_FLAG_WUTF);  /* Çå³ıRTC WAKE UPµÄ±êÖ¾ */
+    __HAL_RTC_WAKEUPTIMER_CLEAR_FLAG(&g_rtc_handle, RTC_FLAG_WUTF);  /* æ¸…é™¤RTC WAKE UPçš„æ ‡å¿— */
 
-    HAL_RTCEx_SetWakeUpTimer_IT(&g_rtc_handle, cnt, wksel);          /* ÉèÖÃÖØ×°ÔØÖµºÍÊ±ÖÓ */
+    HAL_RTCEx_SetWakeUpTimer_IT(&g_rtc_handle, cnt, wksel);          /* è®¾ç½®é‡è£…è½½å€¼å’Œæ—¶é’Ÿ */
 
-    HAL_NVIC_SetPriority(RTC_WKUP_IRQn, 2, 2);                       /* ÇÀÕ¼ÓÅÏÈ¼¶2, ×ÓÓÅÏÈ¼¶2 */
+    HAL_NVIC_SetPriority(RTC_WKUP_IRQn, 2, 2);                       /* æŠ¢å ä¼˜å…ˆçº§2, å­ä¼˜å…ˆçº§2 */
     HAL_NVIC_EnableIRQ(RTC_WKUP_IRQn);
 }
 
 /**
- * @breif       RTCÄÖÖÓÖĞ¶Ï·şÎñº¯Êı
- * @param       ÎŞ
- * @retval      ÎŞ
+ * @breif       RTCé—¹é’Ÿä¸­æ–­æœåŠ¡å‡½æ•°
+ * @param       æ— 
+ * @retval      æ— 
  */
 void RTC_Alarm_IRQHandler(void)
 {
@@ -341,19 +413,19 @@ void RTC_Alarm_IRQHandler(void)
 }
 
 /**
- * @breif       RTCÄÖÖÓAÖĞ¶Ï´¦Àí»Øµ÷º¯Êı
- * @param       hrtc : RTC¾ä±ú
- * @retval      ÎŞ
+ * @breif       RTCé—¹é’ŸAä¸­æ–­å¤„ç†å›è°ƒå‡½æ•°
+ * @param       hrtc : RTCå¥æŸ„
+ * @retval      æ— 
  */
 void HAL_RTC_AlarmAEventCallback(RTC_HandleTypeDef *hrtc)
 {
-    printf("ALARM A!\r\n");
+    /* ä¸åœ¨ä¸­æ–­é‡Œ printfï¼ˆP2-8ï¼‰ï¼šé—¹é’ŸåŠŸèƒ½æœªä½¿ç”¨ï¼Œä¿ç•™ç©ºå›è°ƒ */
 }
 
 /**
- * @breif       RTC WAKE UPÖĞ¶Ï·şÎñº¯Êı
- * @param       ÎŞ
- * @retval      ÎŞ
+ * @breif       RTC WAKE UPä¸­æ–­æœåŠ¡å‡½æ•°
+ * @param       æ— 
+ * @retval      æ— 
  */
 void RTC_WKUP_IRQHandler(void)
 {
@@ -361,24 +433,89 @@ void RTC_WKUP_IRQHandler(void)
 }
 
 /**
- * @breif       RTC WAKE UPÖĞ¶Ï´¦Àí´¦Àí»Øµ÷º¯Êı
- * @param       hrtc : RTC¾ä±ú
- * @retval      ÎŞ
+ * @breif       RTC WAKE UPä¸­æ–­å¤„ç†å¤„ç†å›è°ƒå‡½æ•°
+ * @param       hrtc : RTCå¥æŸ„
+ * @retval      æ— 
  */
 void HAL_RTCEx_WakeUpTimerEventCallback(RTC_HandleTypeDef *hrtc)
 {
-	
- //   LED1_TOGGLE();
-	g_time.timeStamp++;
-	if(sec_plus_flg == 0)
-	sec_plus_flg = 1;
-	else 
-	printf("sec_plus_todo_task ERROR!");	
+    (void)hrtc;                          /* æœªä½¿ç”¨ */
+
+    /* ä¸­æ–­å†…ä¸åšä¸šåŠ¡ï¼š1 Hz äº‹ä»¶è½¬äº¤æ—¶é—´æœåŠ¡æ³¨å†Œçš„å›è°ƒï¼ˆP2-8 / é˜¶æ®µ 2 è§£è€¦ï¼‰ */
+    if (s_1hz_callback != 0)
+    {
+        s_1hz_callback();
+    }
 }
 
+/* ======================= #11 é˜¶æ®µ Bï¼šå‘¨æœŸé‡åŒæ­¥æ”¯æŒ ======================= */
+/**
+ * @brief       æŠŠ Unix ç§’(UTC) æ¢ç®—æˆæœ¬åœ°æ—¶é—´å¹¶å†™å…¥ RTCï¼ˆstep æ ¡æ—¶ï¼‰
+ * @note        RTC ä¿å­˜ UTC+8 æœ¬åœ°æ—¶é—´ï¼›æ—¥æœŸæ¢ç®—ç”¨ civil_from_days ç®—æ³•
+ * @param       unix_sec : Unix ç§’(UTC)
+ * @retval      æ— 
+ */
+void rtc_set_utc_unix(uint32_t unix_sec)
+{
+    int32_t  z, era, y;
+    uint32_t days, sod, doe, yoe, doy, mp, d, m;
+    uint8_t  hour, min, sec, month, day, week;
+    uint16_t year;
 
+    days = unix_sec / 86400U;
+    sod  = unix_sec % 86400U;
 
+    z   = (int32_t)days + 719468;                  /* 0000-03-01 èµ·å¤©æ•°ï¼ˆHoward Hinnant ç®—æ³•ï¼‰ */
+    era = (z >= 0 ? z : z - 146096) / 146097;
+    doe = (uint32_t)(z - era * 146097);
+    yoe = (doe - doe / 1460U + doe / 36524U - doe / 146096U) / 365U;
+    y   = (int32_t)yoe + era * 400;
+    doy = doe - (365U * yoe + yoe / 4U - yoe / 100U);
+    mp  = (5U * doy + 2U) / 153U;
+    d   = doy - (153U * mp + 2U) / 5U + 1U;
+    m   = mp + (mp < 10U ? 3U : (uint32_t)-9);
+    if (m <= 2U)
+    {
+        y++;
+    }
 
+    hour  = (uint8_t)(sod / 3600U);
+    min   = (uint8_t)((sod % 3600U) / 60U);
+    sec   = (uint8_t)(sod % 60U);
+    year  = (uint16_t)(y - 2000);
+    month = (uint8_t)m;
+    day   = (uint8_t)d;
+    week  = rtc_get_week((uint16_t)y, month, day);
 
+    rtc_utc_to_local8(&year, &month, &day, &hour, &week);
 
+    rtc_set_time(hour, min, sec, RTC_HOURFORMAT12_AM);
+    rtc_set_date((uint8_t)year, month, day, week);
 
+    g_rtc_time_valid = 1;                      /* æ—¶é—´å·²æœ‰æ•ˆï¼ˆlcd_ui æ—¶é—´å¡æ®æ­¤æ˜¾ç¤ºï¼‰ */
+}
+
+/**
+ * @brief       è®¾ç½® RTC å¹³æ»‘æ ¡å‡†ï¼ˆslewï¼‰ï¼šÂ±488ppm æ…¢é€Ÿè¿½å¹³ï¼Œé¿å…æ—¶é—´é˜¶è·ƒ
+ * @note        32 s æ ¡å‡†å‘¨æœŸï¼›dir=+1 åŠ é€Ÿã€-1 å‡é€Ÿã€0 å…³é—­
+ * @param       dir : æ–¹å‘
+ * @retval      æ— 
+ */
+void rtc_slew_set(int8_t dir)
+{
+    if (dir > 0)
+    {
+        HAL_RTCEx_SetSmoothCalib(&g_rtc_handle, RTC_SMOOTHCALIB_PERIOD_32SEC,
+                                 RTC_SMOOTHCALIB_PLUSPULSES_SET, 0U);
+    }
+    else if (dir < 0)
+    {
+        HAL_RTCEx_SetSmoothCalib(&g_rtc_handle, RTC_SMOOTHCALIB_PERIOD_32SEC,
+                                 RTC_SMOOTHCALIB_PLUSPULSES_RESET, 511U);
+    }
+    else
+    {
+        HAL_RTCEx_SetSmoothCalib(&g_rtc_handle, RTC_SMOOTHCALIB_PERIOD_32SEC,
+                                 RTC_SMOOTHCALIB_PLUSPULSES_RESET, 0U);
+    }
+}

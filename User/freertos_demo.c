@@ -1,19 +1,19 @@
 /**
  ****************************************************************************************************
  * @file        freertos_demo.c
- * @author      ÕıµãÔ­×ÓÍÅ¶Ó(ALIENTEK)
+ * @author      æ­£ç‚¹åŸå­å›¢é˜Ÿ(ALIENTEK)
  * @version     V1.0
  * @date        2022-01-11
- * @brief       lwIP SOCKET UDP ÊµÑé
- * @license     Copyright (c) 2020-2032, ¹ãÖİÊĞĞÇÒíµç×Ó¿Æ¼¼ÓĞÏŞ¹«Ë¾
+ * @brief       lwIP SOCKET UDP å®éªŒ
+ * @license     Copyright (c) 2020-2032, å¹¿å·å¸‚æ˜Ÿç¿¼ç”µå­ç§‘æŠ€æœ‰é™å…¬å¸
  ****************************************************************************************************
  * @attention
  *
- * ÊµÑéÆ½Ì¨:ÕıµãÔ­×Ó Ì½Ë÷Õß F407¿ª·¢°å
- * ÔÚÏßÊÓÆµ:www.yuanzige.com
- * ¼¼ÊõÂÛÌ³:www.openedv.com
- * ¹«Ë¾ÍøÖ·:www.alientek.com
- * ¹ºÂòµØÖ·:openedv.taobao.com
+ * å®éªŒå¹³å°:æ­£ç‚¹åŸå­ æ¢ç´¢è€… F407å¼€å‘æ¿
+ * åœ¨çº¿è§†é¢‘:www.yuanzige.com
+ * æŠ€æœ¯è®ºå›:www.openedv.com
+ * å…¬å¸ç½‘å€:www.alientek.com
+ * è´­ä¹°åœ°å€:openedv.taobao.com
  *
  ****************************************************************************************************
  */
@@ -26,15 +26,20 @@
 
 #include "./BSP/LED/led.h"
 #include "./BSP/LCD/lcd.h"
+#include "lcd_ui.h"
 #include "./SYSTEM/usart/usart.h"
 #include "./SYSTEM/delay/delay.h"
 #include "./MALLOC/malloc.h"
 #include "./BSP/KEY/key.h"
+#include "./BSP/GPIO/gpio.h"
 #include "rtc.h"
-#include "gnss.h"
+#include "main.h"
+#include "gnss_service.h"
+#include "gnss_port.h"
+#include "time_service.h"
 
 #include "lwip_comm.h"
-#include "lwip_demo.h"
+#include "ntp_server.h"
 #include "lwipopts.h"
 
 #include "FreeRTOS.h"
@@ -43,148 +48,51 @@
 #include "freertos_demo.h"
 
 /******************************************************************************************************/
-/*FreeRTOSÅäÖÃ*/
+/*FreeRTOSé…ç½®ï¼šä»»åŠ¡ä¼˜å…ˆçº§/æ ˆå¤§å°/é˜Ÿåˆ—é•¿åº¦é›†ä¸­å®šä¹‰åœ¨ App/app_config.h */
+#include "app_config.h"
 
-/* START_TASK ÈÎÎñ ÅäÖÃ
- * °üÀ¨: ÈÎÎñ¾ä±ú ÈÎÎñÓÅÏÈ¼¶ ¶ÑÕ»´óĞ¡ ´´½¨ÈÎÎñ
- */
-#define START_TASK_PRIO         5           /* ÈÎÎñÓÅÏÈ¼¶ */
-#define START_STK_SIZE          128         /* ÈÎÎñ¶ÑÕ»´óĞ¡ */
-TaskHandle_t StartTask_Handler;             /* ÈÎÎñ¾ä±ú */
-void start_task(void *pvParameters);        /* ÈÎÎñº¯Êı */
+/* ä»»åŠ¡å¥æŸ„ä¸ä»»åŠ¡å‡½æ•°å£°æ˜ */
+TaskHandle_t StartTask_Handler;
+void start_task(void *pvParameters);
 
-/* LED1_TASK ÈÎÎñ ÅäÖÃ
- * °üÀ¨: ÈÎÎñ¾ä±ú ÈÎÎñÓÅÏÈ¼¶ ¶ÑÕ»´óĞ¡ ´´½¨ÈÎÎñ
- */
-#define LED1_TASK_PRIO           10          /* ÈÎÎñÓÅÏÈ¼¶ */
-#define LED1_STK_SIZE            128         /* ÈÎÎñ¶ÑÕ»´óĞ¡ */
-TaskHandle_t LED1Task_Handler;               /* ÈÎÎñ¾ä±ú */
-void led1_task(void *pvParameters);          /* ÈÎÎñº¯Êı */
+TaskHandle_t LED1Task_Handler;
+void led1_task(void *pvParameters);
 
-/* LED0_TASK ÈÎÎñ ÅäÖÃ
- * °üÀ¨: ÈÎÎñ¾ä±ú ÈÎÎñÓÅÏÈ¼¶ ¶ÑÕ»´óĞ¡ ´´½¨ÈÎÎñ
- */
-#define LED0_TASK_PRIO           10          /* ÈÎÎñÓÅÏÈ¼¶ */
-#define LED0_STK_SIZE            128         /* ÈÎÎñ¶ÑÕ»´óĞ¡ */
-TaskHandle_t LED0Task_Handler;               /* ÈÎÎñ¾ä±ú */
-void led0_task(void *pvParameters);          /* ÈÎÎñº¯Êı */
+TaskHandle_t KEYTask_Handler;
+void key_task(void *pvParameters);
 
-/* KEY_TASK ÈÎÎñ ÅäÖÃ
- * °üÀ¨: ÈÎÎñ¾ä±ú ÈÎÎñÓÅÏÈ¼¶ ¶ÑÕ»´óĞ¡ ´´½¨ÈÎÎñ
- */
-#define KEY_TASK_PRIO           11          /* ÈÎÎñÓÅÏÈ¼¶ */
-#define KEY_STK_SIZE            128         /* ÈÎÎñ¶ÑÕ»´óĞ¡ */
-TaskHandle_t KEYTask_Handler;               /* ÈÎÎñ¾ä±ú */
-void key_task(void *pvParameters);          /* ÈÎÎñº¯Êı */
+TaskHandle_t LWIP_Task_Handler;
+void lwip_demo_task(void *pvParameters);
 
-/* LWIP_DEMO ÈÎÎñ ÅäÖÃ
- * °üÀ¨: ÈÎÎñ¾ä±ú ÈÎÎñÓÅÏÈ¼¶ ¶ÑÕ»´óĞ¡ ´´½¨ÈÎÎñ
- */
-#define LWIP_DMEO_TASK_PRIO     11          /* ÈÎÎñÓÅÏÈ¼¶ */
-#define LWIP_DMEO_STK_SIZE      1024        /* ÈÎÎñ¶ÑÕ»´óĞ¡ */
-TaskHandle_t LWIP_Task_Handler;             /* ÈÎÎñ¾ä±ú */
-void lwip_demo_task(void *pvParameters);    /* ÈÎÎñº¯Êı */
+TaskHandle_t ParserTask_Handler;
+void parser_task(void *pvParameters);
 
+TaskHandle_t DISPLAYTask_Handler;
+void display_task(void *pvParameters);
 
-/* PARSER_TASK ÈÎÎñ ÅäÖÃ
- * °üÀ¨: ÈÎÎñ¾ä±ú ÈÎÎñÓÅÏÈ¼¶ ¶ÑÕ»´óĞ¡ ´´½¨ÈÎÎñ
- */
-#define PARSER_TASK_PRIO         11           /* ÈÎÎñÓÅÏÈ¼¶ */
-#define PARSER_STK_SIZE          512         /* ÈÎÎñ¶ÑÕ»´óĞ¡ */
-TaskHandle_t ParserTask_Handler;             /* ÈÎÎñ¾ä±ú */
-void parser_task(void *pvParameters);        /* ÈÎÎñº¯Êı */
+TaskHandle_t SEC_PLUS_TODOTask_Handler;
+void sec_plus_todo_task(void *pvParameters);
 
-/* DISPLAY_TASK ÈÎÎñ ÅäÖÃ
- * °üÀ¨: ÈÎÎñ¾ä±ú ÈÎÎñÓÅÏÈ¼¶ ¶ÑÕ»´óĞ¡ ´´½¨ÈÎÎñ
- */
-#define DISPLAY_TASK_PRIO       12          /* ÈÎÎñÓÅÏÈ¼¶ */
-#define DISPLAY_STK_SIZE        258         /* ÈÎÎñ¶ÑÕ»´óĞ¡ */
-TaskHandle_t DISPLAYTask_Handler;           /* ÈÎÎñ¾ä±ú */
-void display_task(void *pvParameters);      /* ÈÎÎñº¯Êı */
+TaskHandle_t WDGTask_Handler;
+void wdg_task(void *pvParameters);
 
-/* sec_plus_todo ÈÎÎñ ÅäÖÃ
- * °üÀ¨: ÈÎÎñ¾ä±ú ÈÎÎñÓÅÏÈ¼¶ ¶ÑÕ»´óĞ¡ ´´½¨ÈÎÎñ
- */
- 
-#define SEC_PLUS_TODO_TASK_PRIO       11          /* ÈÎÎñÓÅÏÈ¼¶ */
-#define SEC_PLUS_TODO_STK_SIZE        256         /* ÈÎÎñ¶ÑÕ»´óĞ¡ */
-TaskHandle_t SEC_PLUS_TODOTask_Handler;           /* ÈÎÎñ¾ä±ú */
-void sec_plus_todo_task(void *pvParameters);      /* ÈÎÎñº¯Êı */
+TaskHandle_t PPSTask_Handler;
+void pps_task(void *pvParameters);
 
-
-/* DISPLAY_TASK ÈÎÎñ ÅäÖÃ
- * °üÀ¨: ÈÎÎñ¾ä±ú ÈÎÎñÓÅÏÈ¼¶ ¶ÑÕ»´óĞ¡ ´´½¨ÈÎÎñ
- */
-#define ADJUST_TASK_PRIO       12          /* ÈÎÎñÓÅÏÈ¼¶ */
-#define ADJUST_STK_SIZE        128         /* ÈÎÎñ¶ÑÕ»´óĞ¡ */
-TaskHandle_t ADJUSTTask_Handler;           /* ÈÎÎñ¾ä±ú */
-void adjust_task(void *pvParameters);      /* ÈÎÎñº¯Êı */
-
-/* ÏÔÊ¾ÏûÏ¢¶ÓÁĞµÄÊıÁ¿ */
-#define DISPLAYMSG_Q_NUM    20   /* ÏÔÊ¾ÏûÏ¢¶ÓÁĞµÄÊıÁ¿ */
-QueueHandle_t g_display_queue;     /* ÏÔÊ¾ÏûÏ¢¶ÓÁĞ¾ä±ú */
+QueueHandle_t g_display_queue;     /* æ˜¾ç¤ºæ¶ˆæ¯é˜Ÿåˆ—å¥æŸ„ */
 
 /******************************************************************************************************/
  
 
-/**
- * @breif       ¼ÓÔØUI
- * @param       mode :  bit0:0,²»¼ÓÔØ;1,¼ÓÔØÇ°°ë²¿·ÖUI
- *                      bit1:0,²»¼ÓÔØ;1,¼ÓÔØºó°ë²¿·ÖUI
- * @retval      ÎŞ
- */
-void lwip_test_ui(uint8_t mode)
-{
-    uint8_t speed;
-    uint8_t buf[30];
-	
-    if (mode & 1<< 0)
-    {
-        lcd_show_string(6, 10, lcddev.width, 32, 32, "lwIP NTP Server", DARKBLUE);
-        lcd_show_string(6, 40, lcddev.width, 24, 24, "STM32F407ZGT6", DARKBLUE);
-        lcd_show_string(6, 70, 200, 16, 16, "ATOM@ALIENTEK", DARKBLUE);
-    }
-    
-    if (mode & 1 << 1)
-    {
-        lcd_show_string(5, 170, 200, 16, 16, "lwIP Init Successed", MAGENTA);
-        
-        if (g_lwipdev.dhcpstatus == 2)
-        {
-            sprintf((char*)buf,"DHCP IP:%d.%d.%d.%d Port:123",g_lwipdev.ip[0],g_lwipdev.ip[1],g_lwipdev.ip[2],g_lwipdev.ip[3]);     /* ÏÔÊ¾¶¯Ì¬IPµØÖ· */
-        }
-        else
-        {
-            sprintf((char*)buf,"Static IP:%d.%d.%d.%d Port:123",g_lwipdev.ip[0],g_lwipdev.ip[1],g_lwipdev.ip[2],g_lwipdev.ip[3]);    /* ´òÓ¡¾²Ì¬IPµØÖ· */
-        }
-        
-        lcd_show_string(5, 190, lcddev.width, 16, 16, (char*)buf, MAGENTA);
-        
-        speed = ethernet_chip_get_speed();      /* µÃµ½ÍøËÙ */
-        
-        if (speed)
-        {
-            lcd_show_string(5, 210, 200, 16, 16, "Ethernet Speed:100M", MAGENTA);
-        }
-        else
-        {
-            lcd_show_string(5, 210, 200, 16, 16, "Ethernet Speed:10M", MAGENTA);
-        }
-        	
-//        lcd_show_string(5, 170, 200, 16, 16, "KEY0:Send data", MAGENTA);
-		
-        lcd_show_string(5, 250, lcddev.width - 30, lcddev.height - 190, 16, "Receive Data:", BLUE); /* ÌáÊ¾ÏûÏ¢ */
-    }
-}
 
 /**
  * @breif       freertos_demo
- * @param       ÎŞ
- * @retval      ÎŞ
+ * @param       æ— 
+ * @retval      æ— 
  */
 void freertos_demo(void)
 {
-    /* start_taskÈÎÎñ */
+    /* start_taskä»»åŠ¡ */
     xTaskCreate((TaskFunction_t )start_task,
                 (const char *   )"start_task",
                 (uint16_t       )START_STK_SIZE,
@@ -192,50 +100,82 @@ void freertos_demo(void)
                 (UBaseType_t    )START_TASK_PRIO,
                 (TaskHandle_t * )&StartTask_Handler);
 
-    vTaskStartScheduler(); /* ¿ªÆôÈÎÎñµ÷¶È */
+    vTaskStartScheduler(); /* å¼€å¯ä»»åŠ¡è°ƒåº¦ */
 }
 
 /**
  * @brief       start_task
- * @param       pvParameters : ´«Èë²ÎÊı(Î´ÓÃµ½)
- * @retval      ÎŞ
+ * @param       pvParameters : ä¼ å…¥å‚æ•°(æœªç”¨åˆ°)
+ * @retval      æ— 
  */
 void start_task(void *pvParameters)
 {
+    uint8_t lwip_rc;
+
     pvParameters = pvParameters;
     
-    g_lwipdev.lwip_display_fn = lwip_test_ui;
+    g_lwipdev.lwip_display_fn = lcd_ui_net_refresh;
     
-    lwip_test_ui(1);    /* ¼ÓÔØºóÇ°²¿·ÖUI */
+#if DIAG_BOOT
+    log_printf("[BOOT] start_task entered, UI drawn\r\n");
+#endif
+    lcd_ui_boot_step(30, "Network: init lwIP stack...");
     
-    while (lwip_comm_init() != 0)
+    while ((lwip_rc = lwip_comm_init()) != 0)
     {
-        lcd_show_string(30, 110, 200, 16, 16, "lwIP Init failed!!", RED);
+        lcd_ui_boot_status("Network: lwIP init failed, retrying...", RED);
+        log_printf("[ETH] lwip_comm_init failed rc=%d, retry\r\n", (int)lwip_rc);
         delay_ms(500);
-        lcd_fill(30, 50, 200 + 30, 50 + 16, WHITE);
-        lcd_show_string(30, 110, 200, 16, 16, "Retrying...       ", RED);
+        lcd_ui_boot_status("Network: retrying...", RED);
         delay_ms(500);
         LED1_TOGGLE();
+        iwdg_feed();                    /* è‹¥çœ‹é—¨ç‹—å·²å¯åŠ¨(ä¸Šä¸€æ¬¡è¿è¡Œæ®‹ç•™)ï¼Œç­‰å¾…æœŸé—´ä¹Ÿè¦å–‚ç‹— */
     }
     
-    while (!ethernet_read_phy(PHY_SR))  /* ¼ì²éMCUÓëPHYĞ¾Æ¬ÊÇ·ñÍ¨ĞÅ³É¹¦ */
+#if DIAG_BOOT
+    log_printf("[BOOT] lwip_comm_init OK\r\n");
+#endif
+    lcd_ui_boot_step(55, "Network: waiting PHY link...");
+
+    while (!ethernet_read_phy(PHY_SR))  /* æ£€æŸ¥MCUä¸PHYèŠ¯ç‰‡æ˜¯å¦é€šä¿¡æˆåŠŸ */
     {
-        printf("MCUÓëPHYĞ¾Æ¬Í¨ĞÅÊ§°Ü£¬Çë¼ì²éµçÂ·»òÕßÔ´Âë£¡£¡£¡£¡\r\n");
+        log_printf("MCU-PHY communication failed, check wiring or source code!\r\n");
+        lcd_ui_boot_status("Network: waiting PHY link...", YELLOW);
+        iwdg_feed();
     }
     
-    while ((g_lwipdev.dhcpstatus != 2)&&(g_lwipdev.dhcpstatus != 0XFF))  /* µÈ´ıDHCP»ñÈ¡³É¹¦/³¬Ê±Òç³ö */
+#if DIAG_BOOT
+    log_printf("[BOOT] PHY ok\r\n");
+#endif
+#if LWIP_DHCP
+    lcd_ui_boot_step(70, "Network: DHCP...");
+
+    while ((g_lwipdev.dhcpstatus != 2)&&(g_lwipdev.dhcpstatus != 0XFF))  /* ç­‰å¾…DHCPè·å–æˆåŠŸ/è¶…æ—¶æº¢å‡º */
     {
+        iwdg_feed();
+        lcd_ui_boot_status("Network: waiting DHCP address...", YELLOW);
         vTaskDelay(5);
     }
-    
+#else   /* é™æ€ IPï¼šåœ°å€å·²åœ¨ lwip_comm_init() ä¸­é…ç½®å®Œæˆï¼Œæ— éœ€ç­‰å¾… */
+    lcd_ui_boot_step(70, "Network: static IP ready");
+    log_printf("Static IP address:...............%d.%d.%d.%d\r\n",
+               g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
+#endif
+
 
     
-    taskENTER_CRITICAL();           /* ½øÈëÁÙ½çÇø */
+#if DIAG_BOOT
+    log_printf("[BOOT] DHCP state=%d\r\n", (int)g_lwipdev.dhcpstatus);
+#endif
+
+    lcd_ui_boot_step(85, "Creating tasks...");
+
+    taskENTER_CRITICAL();           /* è¿›å…¥ä¸´ç•ŒåŒº */
     
-    g_display_queue = xQueueCreate(DISPLAYMSG_Q_NUM,200);      /* ´´½¨ÏûÏ¢Message_Queue,¶ÓÁĞÏî³¤¶ÈÊÇ200³¤¶È */
+    g_display_queue = xQueueCreate(DISPLAYMSG_Q_NUM, DISPLAY_MSG_LEN);      /* åˆ›å»ºæ¶ˆæ¯Message_Queue,é˜Ÿåˆ—é¡¹é•¿åº¦æ˜¯200é•¿åº¦ */
     
 		
-	/* LED1_NTPÔËĞĞÖ¸Ê¾ÈÎÎñ */
+	/* LED1_NTPè¿è¡ŒæŒ‡ç¤ºä»»åŠ¡ */
 	xTaskCreate((TaskFunction_t )led1_task,
 				(const char*    )"led1_task",
 				(uint16_t       )LED1_STK_SIZE,
@@ -243,7 +183,7 @@ void start_task(void *pvParameters)
 				(UBaseType_t    )LED1_TASK_PRIO,
 				(TaskHandle_t*  )&LED1Task_Handler);				
 				
-	/* ´´½¨parserÈÎÎñ */
+	/* åˆ›å»ºparserä»»åŠ¡ */
     xTaskCreate((TaskFunction_t )parser_task,
                 (const char*    )"parser_task",
                 (uint16_t       )PARSER_STK_SIZE, 
@@ -251,7 +191,7 @@ void start_task(void *pvParameters)
                 (UBaseType_t    )PARSER_TASK_PRIO,
                 (TaskHandle_t*  )&ParserTask_Handler);
 				
-	/* ´´½¨sec_todoÈÎÎñ */
+	/* åˆ›å»ºsec_todoä»»åŠ¡ */
     xTaskCreate((TaskFunction_t )sec_plus_todo_task,
                 (const char*    )"sec_plus_todo_task",
                 (uint16_t       )SEC_PLUS_TODO_STK_SIZE, 
@@ -259,7 +199,7 @@ void start_task(void *pvParameters)
                 (UBaseType_t    )SEC_PLUS_TODO_TASK_PRIO,
                 (TaskHandle_t*  )&SEC_PLUS_TODOTask_Handler);
 	
-    /* ´´½¨lwIPÈÎÎñ */
+    /* åˆ›å»ºlwIPä»»åŠ¡ */
     xTaskCreate((TaskFunction_t )lwip_demo_task,
                 (const char*    )"lwip_demo_task",
                 (uint16_t       )LWIP_DMEO_STK_SIZE, 
@@ -267,7 +207,7 @@ void start_task(void *pvParameters)
                 (UBaseType_t    )LWIP_DMEO_TASK_PRIO,
                 (TaskHandle_t*  )&LWIP_Task_Handler);
 
-	/* keyÈÎÎñ */
+	/* keyä»»åŠ¡ */
     xTaskCreate((TaskFunction_t )key_task,
                 (const char *   )"key_task",
                 (uint16_t       )KEY_STK_SIZE,
@@ -275,7 +215,7 @@ void start_task(void *pvParameters)
                 (UBaseType_t    )KEY_TASK_PRIO,
                 (TaskHandle_t * )&KEYTask_Handler);
 				
-    /* ÏÔÊ¾ÈÎÎñ */
+    /* æ˜¾ç¤ºä»»åŠ¡ */
     xTaskCreate((TaskFunction_t )display_task,
                 (const char*    )"display_task",
                 (uint16_t       )DISPLAY_STK_SIZE,
@@ -283,135 +223,156 @@ void start_task(void *pvParameters)
                 (UBaseType_t    )DISPLAY_TASK_PRIO,
                 (TaskHandle_t*  )&DISPLAYTask_Handler);
 
-    vTaskDelete(StartTask_Handler); /* É¾³ı¿ªÊ¼ÈÎÎñ */
-    taskEXIT_CRITICAL();            /* ÍË³öÁÙ½çÇø */
+    /* PPS æ ¡å‡†ä»»åŠ¡ï¼šæ¥æ”¶ PPS é€šçŸ¥åå®Œæˆç›¸ä½æ ¡å‡†ï¼ˆHAL è°ƒç”¨ç§»å‡º ISRï¼Œ#6ï¼‰ */
+    xTaskCreate((TaskFunction_t )pps_task,
+                (const char*    )"pps_task",
+                (uint16_t       )PPS_STK_SIZE,
+                (void*          )NULL,
+                (UBaseType_t    )PPS_TASK_PRIO,
+                (TaskHandle_t*  )&PPSTask_Handler);
+    pps_set_notify_task(PPSTask_Handler);
+
+    /* çœ‹é—¨ç‹—å–‚ç‹—ä»»åŠ¡ï¼šæ‰€æœ‰ä¸šåŠ¡ä»»åŠ¡åˆ›å»ºå®Œæˆåå†å¯åŠ¨ IWDGï¼ˆå¯åŠ¨é˜¶æ®µå­˜åœ¨é˜»å¡ç­‰å¾…ï¼Œä¸èƒ½æå‰å¼€ï¼‰ */
+    xTaskCreate((TaskFunction_t )wdg_task,
+                (const char*    )"wdg_task",
+                (uint16_t       )WDG_STK_SIZE,
+                (void*          )NULL,
+                (UBaseType_t    )WDG_TASK_PRIO,
+                (TaskHandle_t*  )&WDGTask_Handler);
+
+    iwdg_feed();
+    iwdg_init(APP_WDG_TIMEOUT_MS);      /* å¯åŠ¨ç‹¬ç«‹çœ‹é—¨ç‹—ï¼Œè¶…æ—¶æœªå–‚ç‹—åˆ™å¤ä½ */
+
+#if DIAG_BOOT
+    log_printf("[BOOT] tasks created, wdg started\r\n");
+#endif
+    taskEXIT_CRITICAL();            /* å…ˆé€€å‡ºä¸´ç•ŒåŒºï¼Œé¿å…æ•´å±ç»˜åˆ¶é•¿æ—¶é—´å…³ä¸­æ–­ */
+
+    lcd_ui_boot_step(100, "Entering main UI...");
+    lcd_ui_init();                  /* åˆ‡æ¢åˆ°ä»ªè¡¨ç›˜ä¸»ç•Œé¢ */
+    lcd_ui_update();
+
+    vTaskDelete(StartTask_Handler); /* åˆ é™¤å¼€å§‹ä»»åŠ¡ */
     
 }
 
 /**
- * @brief       ÃëÔö¼Ó´¦Àí
- * @param       pvParameters : ´«Èë²ÎÊı(Î´ÓÃµ½)
- * @retval      ÎŞ
+ * @brief       ç§’å¢åŠ å¤„ç†
+ * @param       pvParameters : ä¼ å…¥å‚æ•°(æœªç”¨åˆ°)
+ * @retval      æ— 
  */
 void sec_plus_todo_task(void *pvParameters)
 {
     pvParameters = pvParameters;
-	
-	vTaskSuspend(SEC_PLUS_TODOTask_Handler);
-	
-	uint8_t tbuf[40];
-	
-    while (1)
-    {	
-		if(sec_plus_flg)
-		{
-			rtc_get_time(&g_time.hour, &g_time.minute, &g_time.second, &g_time.AMorPM);
-			rtc_get_date(&g_time.year, &g_time.month, &g_time.day, &g_time.week);
-			
-			sprintf((char *)tbuf, "Time:%02d:%02d:%02d", g_time.hour, g_time.minute, g_time.second);
-			lcd_show_string(5, 130, 210, 16, 16, (char*)tbuf, RED);
-			sprintf((char *)tbuf, "Date:20%02d-%02d-%02d", g_time.year, g_time.month, g_time.day);
-			lcd_show_string(5, 150, 210, 16, 16, (char*)tbuf, RED);
-				
-			generate_rmc(rmc_buffer, 
-						 sizeof(rmc_buffer), 
-						 g_time, 
-						 Save_Data); 
-						 
-			sec_plus_flg = 0;			 
-			
-		}
 
-		vTaskDelay(5);
+    vTaskSuspend(SEC_PLUS_TODOTask_Handler);
+
+    while (1)
+    {
+        if (sec_plus_flg)
+        {
+            ts_poll();                       /* 1Hz å·¡æ£€ï¼šå¤±é”/æ¢å¤åˆ¤å®šï¼ˆ#11 é˜¶æ®µ Aï¼‰ */
+            lcd_ui_update();                 /* åˆ·æ–° LCD ä»ªè¡¨ç›˜ */
+            sec_plus_flg = 0;
+        }
+
+        vTaskDelay(5);
     }
 }
 
-
 /**
- * @brief       ½âÎöÈÎÎñ
- * @param       pvParameters : ´«Èë²ÎÊı(Î´ÓÃµ½)
- * @retval      ÎŞ
+ * @brief       è§£æä»»åŠ¡
+ * @param       pvParameters : ä¼ å…¥å‚æ•°(æœªç”¨åˆ°)
+ * @retval      æ— 
  */
 
 void parser_task(void *pvParameters)
 {
     pvParameters = pvParameters;
-   
-	uint8_t len, times;
-	
-	clrStruct();
-	
-	lcd_show_string(6, 110, 200, 16, 16, "GNRMC Wating!", RED);
-	
+
+    char     frame[GPS_BUFFER_LENGTH];  /* å¸§å‰¯æœ¬ï¼šç”± gnss_port_read_frame() åœ¨ä¸´ç•ŒåŒºå†…æ‹·è´(Top16 #9) */
+    uint16_t len;
+    uint16_t wait_cnt = 0;          /* ç­‰å¾… RMC çš„æ—¥å¿—è®¡æ•°ï¼ˆä¸ LED è®¡æ•°åˆ†å¼€ï¼‰ */
+    uint8_t  times = 0;
+    uint8_t  first_sync = 0;
+    uint32_t last_frame_tick = HAL_GetTick();   /* æœ€è¿‘ä¸€æ¬¡æ”¶åˆ°å¸§çš„æ—¶åˆ»ï¼ˆé™å™ªç”¨ï¼‰ */
+
+    clear_struct();
+#if DIAG_BOOT
+    log_printf("[BOOT] parser_task entered\r\n");
+#endif
+
+
     while (1)
     {
-		
-		if (g_usart3_rx_sta & 0x8000)         /* ½ÓÊÕµ½ÁËÊı¾İ? */
-		{
-			len = g_usart3_rx_sta & 0x3fff;  /* µÃµ½´Ë´Î½ÓÊÕµ½µÄÊı¾İ³¤¶È */
-			
-//			printf("\r\nreceived:\r\n");
-			/* ·¢ËÍ½ÓÊÕµ½µÄÊı¾İ */
-//			HAL_UART_Transmit(&g_uart3_handle, (uint8_t*)g_usart3_rx_buf, len, 1000); 
-			
-			 /* µÈ´ı·¢ËÍ½áÊø */		
-//			while(__HAL_UART_GET_FLAG(&g_uart3_handle, UART_FLAG_TC)!=SET);          
-//			printf("\r\n\r\n");             /* ²åÈë»»ĞĞ */
-			g_usart3_rx_sta = 0;
-						
-			if(isGNRMCValid((char *)g_usart3_rx_buf)) 				/* ÅĞ¶ÏÍêÕûÓë¿ÉÓÃ */
-			{		
+        /* 1) ç«¯å£å±‚åœ¨ä¸´ç•ŒåŒºå†…å®Œæˆã€Œè¯»æ ‡å¿— + æ‹·è´ + æ¸…æ ‡å¿—ã€ï¼šå…³ä¸­æ–­ < 50usï¼Œé¿å…ä¸ ISR æŠ¢ç¼“å†² */
+        len = gnss_port_read_frame(frame, (uint16_t)sizeof(frame));
 
-				printf("GNRMC Recived!\r\n");
-				Save_Data.isGetData = true;
-				Save_Data.isUsefull = true;
-				
-				memcpy(Save_Data.GPS_Buffer, g_usart3_rx_buf, len);		
-				parseGpsBuffer();
-				
-				lcd_show_string(6, 110, 200, 16, 16, "GNRMC Parsered!", GREEN);	
-				
-				rtc_init();
-				rtc_set_wakeup(RTC_WAKEUPCLOCK_CK_SPRE_16BITS, 0);  /* ÅäÖÃWAKE UPÖĞ¶Ï,1ÃëÖÓÖĞ¶ÏÒ»´Î */
-				
-				LED0(1); 				
-				
-//				vTaskSuspend(ParserTask_Handler);
-				vTaskResume(SEC_PLUS_TODOTask_Handler);				   
-				vTaskResume(LED1Task_Handler);
-				vTaskDelete(ParserTask_Handler); 					/* É¾³ı¿ªÊ¼ÈÎÎñ */	
-			}
-			else
-			{
-				lcd_show_string(6, 110, 200, 16, 16, "GNRMC Invalid! waiting¡­¡­", RED);
-				printf("GNRMC Invalid!\r\n");
-				
-			}
-		}
-		
-		else
-		{
-				times++;
-						
-				if (times % 250 == 0) 
-					printf("RMC Wating¡­¡­\r\n");
+        if (len > 0U)                          /* æ”¶åˆ°å®Œæ•´çš„ä¸€å¸§ */
+        {
+            last_frame_tick = HAL_GetTick();   /* æœ‰å¸§å°±åˆ·æ–°â€œé™é»˜â€è®¡æ—¶ */
+            if (isGNRMCValid(frame) != 0)
+            {
+                Save_Data.isGetData = true;
+                Save_Data.isUsefull = true;
 
-				if (times % 50  == 0) 	
-				{	
-					LED0_TOGGLE(); 			/* ÉÁË¸LED,ÌáÊ¾ÏµÍ³ÕıÔÚÔËĞĞ. */
-					times = 0;
-				}
+                memcpy(Save_Data.GPS_Buffer, frame, len);
+                Save_Data.GPS_Buffer[len] = '\0';
+                uint32_t rtc_sec_before = g_time.timeStamp;  /* è§£æå‰ RTC ç§’ï¼Œç”¨äºåå·®è¯„ä¼°(#11 é˜¶æ®µ B) */
+                parseGpsBuffer();
 
-		}
+                if (first_sync == 0)           /* ä»…é¦–æ¬¡æˆæ—¶ï¼šåˆå§‹åŒ– RTCã€é…ç½® 1Hz å”¤é†’ã€å”¤é†’æ˜¾ç¤ºä»»åŠ¡ */
+                {
+                    first_sync = 1;
+                    printGpsBuffer();
+                    rtc_init();                        /* RTC ç¡¬ä»¶åˆå§‹åŒ–ï¼ˆä¸å†ä¾èµ– GNSS å…¨å±€ï¼‰ */
+                    rtc_set_utc_unix(g_gnss_unix_sec); /* é˜¶æ®µ 2ï¼šæœ¬å¸§ UTC å†™å…¥ RTCï¼Œå¹¶ç½® g_rtc_time_valid */
+                    rtc_set_wakeup(RTC_WAKEUPCLOCK_CK_SPRE_16BITS, 0);
+                    pps_enable();          /* RTC å·²åˆå§‹åŒ–å®Œæˆï¼Œæ‰å…è®¸ PPS ä¸­æ–­ */
+                    LED0(1);
+                    vTaskResume(SEC_PLUS_TODOTask_Handler);
+                    vTaskResume(LED1Task_Handler);
+                    log_printf("GNRMC Recived! (first sync)\r\n");
+                }
+
+                ts_on_gnss_frame(rtc_sec_before); /* æ—¶é—´æœåŠ¡ï¼šçŠ¶æ€æœº + åå·®è¯„ä¼° / step / slew */
+                lcd_ui_update();                  /* é¦–æ¬¡åŒæ­¥å‰ä¹Ÿåˆ·æ–° UI çŠ¶æ€ */
+            }
+            else
+            {
+                times++;
+                if (times >= 10U)              /* é™é¢‘æ‰“å°ï¼Œé¿å…åå¸§åˆ·å± */
+                {
+                    log_printf("GNRMC Invalid!\r\n");
+                    times = 0;
+                }
+            }
+        }
+        else
+        {
+            times++;
+            wait_cnt++;
+            /* é™å™ªï¼šä»…åœ¨ 3 s æ²¡æœ‰æ”¶åˆ°ä»»ä½•å¸§ï¼ˆé“¾è·¯/æ¨¡å—å¼‚å¸¸ï¼‰æ—¶æç¤ºï¼Œä¸”çº¦ 10 s ä¸€æ¡ï¼›
+             * 1 Hz æ•°æ®ä¸‹â€œæ¯ç§’ä¸€æ¡ RMC Waitingâ€å±äºæ­£å¸¸è½®è¯¢ï¼Œä¸å†åˆ·å± */
+            if (((HAL_GetTick() - last_frame_tick) >= 3000U) && ((wait_cnt % 1000U) == 0U))
+            {
+                log_printf("RMC Waiting...\r\n");
+            }
+            if ((times % 50U) == 0U)
+            {
+                LED0_TOGGLE();                 /* ç­‰å¾…æœŸé—´é—ªçƒ LEDï¼Œæç¤ºç³»ç»Ÿè¿è¡Œ */
+                times = 0;
+            }
+        }
+
         vTaskDelay(10);
     }
 }
 
-
 /**
- * @brief       ÏÔÊ¾ÈÎÎñ
- * @param       pvParameters : ´«Èë²ÎÊı(Î´ÓÃµ½)
- * @retval      ÎŞ
+ * @brief       æ˜¾ç¤ºä»»åŠ¡
+ * @param       pvParameters : ä¼ å…¥å‚æ•°(æœªç”¨åˆ°)
+ * @retval      æ— 
  */
 void display_task(void *pvParameters)
 {
@@ -420,36 +381,59 @@ void display_task(void *pvParameters)
   
     while (1)
     {
-        buffer = mymalloc(SRAMIN,200);
-        
-        if(g_display_queue != NULL)
+        if (g_display_queue != NULL)
         {
-            memset(buffer,0,200);       /* Çå³ı»º³åÇø */
-            
-            if (xQueueReceive(g_display_queue,buffer,portMAX_DELAY))
+            /* å¤šåˆ†é… 1 å­—èŠ‚ç”¨äºå¼ºåˆ¶è¡¥ '\0'ï¼šé˜Ÿåˆ—é¡¹æŒ‰ DISPLAY_MSG_LEN å­—èŠ‚æ•´å—æ‹·è´ï¼Œ
+             * æ‹·æ»¡æ—¶æ²¡æœ‰ç»“æŸç¬¦ï¼Œç›´æ¥äº¤ç»™ lcd_show_string ä¼šè¶Šç•Œè¯»ï¼ˆP2-1ï¼‰ */
+            buffer = mymalloc(SRAMIN, DISPLAY_MSG_LEN + 1);
+
+            if (buffer == NULL)                 /* å†…å­˜æ± è€—å°½æ—¶ä¸è¦ memcpy/æ˜¾ç¤ºï¼Œç¨åé‡è¯• */
             {
-                lcd_fill(30, 270, lcddev.width - 1, lcddev.height - 1, WHITE); /* ÇåÉÏÒ»´ÎÊı¾İ */
-                /* ÏÔÊ¾½ÓÊÕµ½µÄÊı¾İ */
-                lcd_show_string(30, 280, lcddev.width - 30, lcddev.height - 230, 16, (char *)buffer, RED); 
+                vTaskDelay(100);
+                continue;
             }
+
+            memset(buffer, 0, DISPLAY_MSG_LEN + 1);     /* æ¸…é™¤ç¼“å†²åŒº */
+
+            if (xQueueReceive(g_display_queue, buffer, portMAX_DELAY))
+            {
+                buffer[DISPLAY_MSG_LEN] = '\0';         /* å¼ºåˆ¶å­—ç¬¦ä¸²ç»“å°¾ï¼Œä¿è¯ä¸è¶Šç•Œ */
+
+                lcd_ui_update_rx((char *)buffer);   /* RX åŒºåªæ˜¾ç¤ºæœ€æ–° 1 è¡Œ */
+            }
+
+            myfree(SRAMIN, buffer);             /* é‡Šæ”¾å†…å­˜ */
         }
-        
-        myfree(SRAMIN,buffer);          /*ÊÍ·ÅÄÚ´æ */
 
         vTaskDelay(5);
     }
 }
 
 /**
- * @brief       lwIPÔËĞĞÀı³Ì
- * @param       pvParameters : ´«Èë²ÎÊı(Î´ÓÃµ½)
- * @retval      ÎŞ
+ * @brief       é NTP æ•°æ®å›è°ƒï¼šæŠŠå®¢æˆ·ç«¯å‘æ¥çš„åŸå§‹æ•°æ®å†™å…¥æ˜¾ç¤ºé˜Ÿåˆ—
+ * @param       data : æ•°æ®æŒ‡é’ˆ
+ * @param       len  : æ•°æ®é•¿åº¦ï¼ˆé˜Ÿåˆ—é¡¹å›ºå®š 200 å­—èŠ‚ï¼Œç”±æ˜¾ç¤ºä»»åŠ¡æŒ‰å­—ç¬¦ä¸²å¤„ç†ï¼‰
+ * @retval      æ— 
+ */
+static void ntp_rx_to_display(const uint8_t *data, uint16_t len)
+{
+    (void)len;
+    xQueueSend(g_display_queue, data, 0);
+}
+
+/**
+ * @brief       lwIPè¿è¡Œä¾‹ç¨‹ï¼ˆNTP æœåŠ¡ï¼‰
+ * @param       pvParameters : ä¼ å…¥å‚æ•°(æœªç”¨åˆ°)
+ * @retval      æ— 
  */
 void lwip_demo_task(void *pvParameters)
 {
     pvParameters = pvParameters;
 
-    lwip_demo();            /* lwip²âÊÔ´úÂë */
+    ntp_server_set_client_cb(lcd_ui_set_ntp_client);   /* NTP å®¢æˆ·ç«¯ä¿¡æ¯ â†’ LCD */
+    ntp_server_set_rx_cb(ntp_rx_to_display);           /* é NTP æ•°æ® â†’ æ˜¾ç¤ºé˜Ÿåˆ— */
+
+    ntp_server_run();       /* NTP æœåŠ¡ä¸»å¾ªç¯ï¼ˆé˜»å¡ï¼Œä¸è¿”å›ï¼‰ */
     
     while (1)
     {
@@ -459,8 +443,8 @@ void lwip_demo_task(void *pvParameters)
 
 /**
  * @brief       key_task
- * @param       pvParameters : ´«Èë²ÎÊı(Î´ÓÃµ½)
- * @retval      ÎŞ
+ * @param       pvParameters : ä¼ å…¥å‚æ•°(æœªç”¨åˆ°)
+ * @retval      æ— 
  */
 void key_task(void *pvParameters)
 {
@@ -474,7 +458,7 @@ void key_task(void *pvParameters)
 
         if (WKUP_PRES ==key)
         {
-            //g_lwip_send_flag |= LWIP_SEND_DATA; /* ±ê¼ÇLWIPÓĞÊı¾İÒª·¢ËÍ */
+            //g_lwip_send_flag |= LWIP_SEND_DATA; /* æ ‡è®°LWIPæœ‰æ•°æ®è¦å‘é€ */
 //			vTaskSuspend(SEC_PLUS_TODOTask_Handler);
 //			vTaskResume(ParserTask_Handler);
 			
@@ -485,9 +469,9 @@ void key_task(void *pvParameters)
 }
 
 /**
- * @brief       ÏµÍ³ÔÙÔËĞĞ
- * @param       pvParameters : ´«Èë²ÎÊı(Î´ÓÃµ½)
- * @retval      ÎŞ
+ * @brief       ç³»ç»Ÿå†è¿è¡Œ
+ * @param       pvParameters : ä¼ å…¥å‚æ•°(æœªç”¨åˆ°)
+ * @retval      æ— 
  */
 void led1_task(void *pvParameters)
 {
@@ -503,44 +487,88 @@ void led1_task(void *pvParameters)
 }
 
 /**
- * @brief       ÏûÏ¢ÌáÊ¾
- * @param       pvParameters : ´«Èë²ÎÊı(Î´ÓÃµ½)
- * @retval      ÎŞ
+ * @brief       æ¶ˆæ¯æç¤º
+ * @param       pvParameters : ä¼ å…¥å‚æ•°(æœªç”¨åˆ°)
+ * @retval      æ— 
  */
-void led0_task(void *pvParameters)
+
+/**
+ * @brief       çœ‹é—¨ç‹—å–‚ç‹—ä»»åŠ¡
+ * @param       pvParameters : ä¼ å…¥å‚æ•°(æœªç”¨åˆ°)
+ * @retval      æ— 
+ */
+void wdg_task(void *pvParameters)
 {
     pvParameters = pvParameters;
-	
-	vTaskSuspend(LED0Task_Handler);
-	LED0(1);
+
     while (1)
     {
-		for(int i=0; i<4; i++)
-		{
-			LED0_TOGGLE();
-			vTaskDelay(250);
-		}
-		vTaskSuspend(LED0Task_Handler);
+        iwdg_feed();                        /* å–‚ç‹— */
+        vTaskDelay(pdMS_TO_TICKS(200));     /* æ¯ 200ms å–‚ä¸€æ¬¡ï¼Œè¶…æ—¶ 2s */
     }
 }
 
+/* ===================== FreeRTOS é’©å­å‡½æ•°(å¼‚å¸¸ä¿æŠ¤) ===================== */
 /**
- * @brief       Ğ£×¼Ê¹¾¢°´
- * @param       pvParameters : ´«Èë²ÎÊı(Î´ÓÃµ½)
- * @retval      ÎŞ
+ * @brief       æ ˆæº¢å‡ºé’©å­ï¼ˆconfigCHECK_FOR_STACK_OVERFLOW = 2ï¼‰
+ * @note        ç”± FreeRTOS åœ¨ä»»åŠ¡åˆ‡æ¢æ—¶æ£€æµ‹åˆ°æ ˆæº¢å‡ºåè°ƒç”¨ï¼Œå±äºè‡´å‘½é”™è¯¯ï¼Œ
+ *              æ‰“å°ä»»åŠ¡åååœæœºï¼ˆæ­¤æ—¶ä¸å®œå†ä¾èµ–å †æˆ–è°ƒåº¦å™¨ï¼‰
+ * @param       xTask,pcTaskName : æº¢å‡ºä»»åŠ¡å¥æŸ„ä¸ä»»åŠ¡å
+ * @retval      æ— 
  */
-void adjust_task(void *pvParameters)
+void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
+{
+    (void)xTask;
+
+    taskDISABLE_INTERRUPTS();
+    printf("\r\n[FATAL] stack overflow in task: %s\r\n", (pcTaskName != NULL) ? pcTaskName : "?");
+    LED1_TOGGLE();
+    for (;;) { }
+}
+
+/**
+ * @brief       FreeRTOS å †ç”³è¯·å¤±è´¥é’©å­ï¼ˆconfigUSE_MALLOC_FAILED_HOOK = 1ï¼‰
+ * @param       æ— 
+ * @retval      æ— 
+ */
+void vApplicationMallocFailedHook(void)
+{
+    taskDISABLE_INTERRUPTS();
+    printf("\r\n[FATAL] FreeRTOS malloc failed: heap exhausted\r\n");
+    LED1_TOGGLE();
+    for (;;) { }
+}
+
+/**
+ * @brief       PPS æ ¡å‡†ä»»åŠ¡ï¼ˆ#6ï¼šHAL è°ƒç”¨ä» ISR ç§»åˆ°è¿™é‡Œï¼‰
+ * @param       pvParameters : ä¼ å…¥å‚æ•°(æœªç”¨åˆ°)
+ * @retval      æ— 
+ */
+void pps_task(void *pvParameters)
 {
     pvParameters = pvParameters;
-	
-	vTaskSuspend(ADJUSTTask_Handler);
-	
+
     while (1)
     {
-		
-		
-		rtc_get_subsec(&subsectik_rx);
-		HAL_RTCEx_SetSynchroShift(RTC_HandleTypeDef* hrtc, uint32_t ShiftAdd1S, uint32_t ShiftSubFS)£»
-		vTaskSuspend(ADJUSTTask_Handler);
+        uint32_t ssr;
+
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);   /* ç­‰å¾… PPS ä¸­æ–­é€šçŸ¥ */
+
+        ssr = pps_last_ssr();                      /* PPS æ—¶åˆ»çš„ SubSeconds å¿«ç…§ */
+        LED0_TOGGLE();                             /* PPS æŒ‡ç¤ºï¼ˆåŸåœ¨ ISR ä¸­ï¼‰ */
+        g_time.timeStamp_ref = g_time.timeStamp;   /* PPS å³ç§’è¾¹ç•Œï¼šåˆ·æ–° NTP å‚è€ƒæ—¶é—´(P2-5) */
+
+        if (ts_slew_active() == 0)                 /* slewing æœŸé—´ä¸é”ç›¸ä½(#11 é˜¶æ®µ B) */
+        {
+            if (ssr > 512U)
+            {
+                HAL_RTCEx_SetSynchroShift(&g_rtc_handle, RTC_SHIFTADD1S_RESET, 1024U - ssr);
+            }
+            else
+            {
+                HAL_RTCEx_SetSynchroShift(&g_rtc_handle, RTC_SHIFTADD1S_SET, 0U);
+                HAL_RTCEx_SetSynchroShift(&g_rtc_handle, RTC_SHIFTADD1S_RESET, ssr);
+            }
+        }
     }
 }

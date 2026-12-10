@@ -61,7 +61,7 @@
 #include "lwip_comm.h" 
 #include "string.h"
 
-/* ¶¨ÒåÒ»¸öĞÅºÅÁ¿ */
+/* å®šä¹‰ä¸€ä¸ªä¿¡å·é‡ */
 xSemaphoreHandle g_rx_semaphore = NULL;
 #define NETIF_IN_TASK_STACK_SIZE    ( 1024 )
 #define NETIF_IN_TASK_PRIORITY      ( 2 )
@@ -95,8 +95,8 @@ void  ethernetif_input(void *pParams);
 static void
 low_level_init(struct netif *netif)
 {
-    netif->hwaddr_len = ETHARP_HWADDR_LEN; /*ÉèÖÃMACµØÖ·³¤¶È,Îª6¸ö×Ö½Ú*/
-    /*³õÊ¼»¯MACµØÖ·,ÉèÖÃÊ²Ã´µØÖ·ÓÉÓÃ»§×Ô¼ºÉèÖÃ,µ«ÊÇ²»ÄÜÓëÍøÂçÖĞÆäËûÉè±¸MACµØÖ·ÖØ¸´*/
+    netif->hwaddr_len = ETHARP_HWADDR_LEN; /*è®¾ç½®MACåœ°å€é•¿åº¦,ä¸º6ä¸ªå­—èŠ‚*/
+    /*åˆå§‹åŒ–MACåœ°å€,è®¾ç½®ä»€ä¹ˆåœ°å€ç”±ç”¨æˆ·è‡ªå·±è®¾ç½®,ä½†æ˜¯ä¸èƒ½ä¸ç½‘ç»œä¸­å…¶ä»–è®¾å¤‡MACåœ°å€é‡å¤*/
     netif->hwaddr[0]=g_lwipdev.mac[0]; 
     netif->hwaddr[1]=g_lwipdev.mac[1]; 
     netif->hwaddr[2]=g_lwipdev.mac[2];
@@ -104,25 +104,25 @@ low_level_init(struct netif *netif)
     netif->hwaddr[4]=g_lwipdev.mac[4];
     netif->hwaddr[5]=g_lwipdev.mac[5];
     
-    netif->mtu=1500; /*×î´óÔÊĞí´«Êäµ¥Ôª,ÔÊĞí¸ÃÍø¿¨¹ã²¥ºÍARP¹¦ÄÜ*/
+    netif->mtu=1500; /*æœ€å¤§å…è®¸ä¼ è¾“å•å…ƒ,å…è®¸è¯¥ç½‘å¡å¹¿æ’­å’ŒARPåŠŸèƒ½*/
     
-    /* ´´½¨Ò»¸öĞÅºÅÁ¿ */
+    /* åˆ›å»ºä¸€ä¸ªä¿¡å·é‡ */
     g_rx_semaphore = xSemaphoreCreateBinary();
 
-    /* ´´½¨´¦ÀíETH_MACµÄÈÎÎñ */
+    /* åˆ›å»ºå¤„ç†ETH_MACçš„ä»»åŠ¡ */
     sys_thread_new("eth_thread",
-                   ethernetif_input,        /* ÈÎÎñÈë¿Úº¯Êı */
-                   netif,                   /* ÈÎÎñÈë¿Úº¯Êı²ÎÊı */
-                   NETIF_IN_TASK_STACK_SIZE,/* ÈÎÎñÕ»´óĞ¡ */
-                   NETIF_IN_TASK_PRIORITY); /* ÈÎÎñµÄÓÅÏÈ¼¶ */
+                   ethernetif_input,        /* ä»»åŠ¡å…¥å£å‡½æ•° */
+                   netif,                   /* ä»»åŠ¡å…¥å£å‡½æ•°å‚æ•° */
+                   NETIF_IN_TASK_STACK_SIZE,/* ä»»åŠ¡æ ˆå¤§å° */
+                   NETIF_IN_TASK_PRIORITY); /* ä»»åŠ¡çš„ä¼˜å…ˆçº§ */
     
-    /* Íø¿¨×´Ì¬ĞÅÏ¢±êÖ¾Î»£¬ÊÇºÜÖØÒªµÄ¿ØÖÆ×Ö¶Î£¬Ëü°üÀ¨Íø¿¨¹¦ÄÜÊ¹ÄÜ¡¢¹ã²¥*/
-    /* Ê¹ÄÜ¡¢ ARP Ê¹ÄÜµÈµÈÖØÒª¿ØÖÆÎ»*/
-    netif->flags = NETIF_FLAG_BROADCAST|NETIF_FLAG_ETHARP|NETIF_FLAG_LINK_UP;   /*¹ã²¥ ARPĞ­Òé Á´½Ó¼ì²â*/
+    /* ç½‘å¡çŠ¶æ€ä¿¡æ¯æ ‡å¿—ä½ï¼Œæ˜¯å¾ˆé‡è¦çš„æ§åˆ¶å­—æ®µï¼Œå®ƒåŒ…æ‹¬ç½‘å¡åŠŸèƒ½ä½¿èƒ½ã€å¹¿æ’­*/
+    /* ä½¿èƒ½ã€ ARP ä½¿èƒ½ç­‰ç­‰é‡è¦æ§åˆ¶ä½*/
+    netif->flags = NETIF_FLAG_BROADCAST|NETIF_FLAG_ETHARP|NETIF_FLAG_LINK_UP;   /*å¹¿æ’­ ARPåè®® é“¾æ¥æ£€æµ‹*/
     
-    HAL_ETH_DMATxDescListInit(&g_eth_handler,g_eth_dma_tx_dscr_tab,g_eth_tx_buf,ETH_TXBUFNB); /*³õÊ¼»¯·¢ËÍÃèÊö·û*/
-    HAL_ETH_DMARxDescListInit(&g_eth_handler,g_eth_dma_rx_dscr_tab,g_eth_rx_buf,ETH_RXBUFNB); /*³õÊ¼»¯½ÓÊÕÃèÊö·û*/
-    HAL_ETH_Start(&g_eth_handler); /*¿ªÆôMACºÍDMA*/
+    HAL_ETH_DMATxDescListInit(&g_eth_handler,g_eth_dma_tx_dscr_tab,g_eth_tx_buf,ETH_TXBUFNB); /*åˆå§‹åŒ–å‘é€æè¿°ç¬¦*/
+    HAL_ETH_DMARxDescListInit(&g_eth_handler,g_eth_dma_rx_dscr_tab,g_eth_rx_buf,ETH_RXBUFNB); /*åˆå§‹åŒ–æ¥æ”¶æè¿°ç¬¦*/
+    HAL_ETH_Start(&g_eth_handler); /*å¼€å¯MACå’ŒDMA*/
 }
 
 /**
@@ -161,57 +161,57 @@ low_level_output(struct netif *netif, struct pbuf *p)
   pbuf_remove_header(p, ETH_PAD_SIZE); /* drop the padding word */
 #endif
     
-    /*´ÓpbufÖĞ¿½±´Òª·¢ËÍµÄÊı¾İ*/
+    /*ä»pbufä¸­æ‹·è´è¦å‘é€çš„æ•°æ®*/
     for (q = p;q != NULL;q = q->next)
     {
-        /*ÅĞ¶Ï´Ë·¢ËÍÃèÊö·ûÊÇ·ñÓĞĞ§£¬¼´ÅĞ¶Ï´Ë·¢ËÍÃèÊö·ûÊÇ·ñ¹éÒÔÌ«ÍøDMAËùÓĞ*/
+        /*åˆ¤æ–­æ­¤å‘é€æè¿°ç¬¦æ˜¯å¦æœ‰æ•ˆï¼Œå³åˆ¤æ–­æ­¤å‘é€æè¿°ç¬¦æ˜¯å¦å½’ä»¥å¤ªç½‘DMAæ‰€æœ‰*/
         if ((DmaTxDesc->Status & ETH_DMATXDESC_OWN)!=(uint32_t)RESET)
         {
             errval=ERR_USE;
-            goto error;             /*·¢ËÍÃèÊö·ûÎŞĞ§£¬²»¿ÉÓÃ*/
+            goto error;             /*å‘é€æè¿°ç¬¦æ— æ•ˆï¼Œä¸å¯ç”¨*/
         }
         
-        byteslefttocopy = q->len;     /*Òª·¢ËÍµÄÊı¾İ³¤¶È*/
+        byteslefttocopy = q->len;     /*è¦å‘é€çš„æ•°æ®é•¿åº¦*/
         payloadoffset = 0; 
         
-        /*½«pbufÖĞÒª·¢ËÍµÄÊı¾İĞ´Èëµ½ÒÔÌ«Íø·¢ËÍÃèÊö·ûÖĞ£¬ÓĞÊ±ºòÎÒÃÇÒª·¢ËÍµÄÊı¾İ¿ÉÄÜ´óÓÚÒ»¸öÒÔÌ«Íø
-        *ÃèÊö·ûµÄTx Buffer£¬Òò´ËÎÒÃÇĞèÒª·Ö¶à´Î½«Êı¾İ¿½±´µ½¶à¸ö·¢ËÍÃèÊö·ûÖĞ*/
+        /*å°†pbufä¸­è¦å‘é€çš„æ•°æ®å†™å…¥åˆ°ä»¥å¤ªç½‘å‘é€æè¿°ç¬¦ä¸­ï¼Œæœ‰æ—¶å€™æˆ‘ä»¬è¦å‘é€çš„æ•°æ®å¯èƒ½å¤§äºä¸€ä¸ªä»¥å¤ªç½‘
+        *æè¿°ç¬¦çš„Tx Bufferï¼Œå› æ­¤æˆ‘ä»¬éœ€è¦åˆ†å¤šæ¬¡å°†æ•°æ®æ‹·è´åˆ°å¤šä¸ªå‘é€æè¿°ç¬¦ä¸­*/
         while ((byteslefttocopy + bufferoffset)>ETH_TX_BUF_SIZE )
         {
-            /*½«Êı¾İ¿½±´µ½ÒÔÌ«Íø·¢ËÍÃèÊö·ûµÄTx BufferÖĞ*/
+            /*å°†æ•°æ®æ‹·è´åˆ°ä»¥å¤ªç½‘å‘é€æè¿°ç¬¦çš„Tx Bufferä¸­*/
             memcpy((uint8_t*)((uint8_t*)buffer + bufferoffset),(uint8_t*)((uint8_t*)q->payload+payloadoffset),(ETH_TX_BUF_SIZE-bufferoffset));
-            /*DmaTxDscÖ¸ÏòÏÂÒ»¸ö·¢ËÍÃèÊö·û*/
+            /*DmaTxDscæŒ‡å‘ä¸‹ä¸€ä¸ªå‘é€æè¿°ç¬¦*/
             DmaTxDesc = (ETH_DMADescTypeDef *)(DmaTxDesc->Buffer2NextDescAddr);
-            /*¼ì²éĞÂµÄ·¢ËÍÃèÊö·ûÊÇ·ñÓĞĞ§*/
+            /*æ£€æŸ¥æ–°çš„å‘é€æè¿°ç¬¦æ˜¯å¦æœ‰æ•ˆ*/
             if ((DmaTxDesc->Status&ETH_DMATXDESC_OWN) != (uint32_t)RESET)
             {
                 errval = ERR_USE;
-                goto error;     /*·¢ËÍÃèÊö·ûÎŞĞ§£¬²»¿ÉÓÃ*/
+                goto error;     /*å‘é€æè¿°ç¬¦æ— æ•ˆï¼Œä¸å¯ç”¨*/
             }
             
-            buffer = (uint8_t *)(DmaTxDesc->Buffer1Addr);   /*¸üĞÂbufferµØÖ·£¬Ö¸ÏòĞÂµÄ·¢ËÍÃèÊö·ûµÄTx Buffer*/
+            buffer = (uint8_t *)(DmaTxDesc->Buffer1Addr);   /*æ›´æ–°bufferåœ°å€ï¼ŒæŒ‡å‘æ–°çš„å‘é€æè¿°ç¬¦çš„Tx Buffer*/
             byteslefttocopy = byteslefttocopy-(ETH_TX_BUF_SIZE-bufferoffset);
             payloadoffset = payloadoffset+(ETH_TX_BUF_SIZE-bufferoffset);
             framelength = framelength+(ETH_TX_BUF_SIZE-bufferoffset);
             bufferoffset = 0;
         }
-        /*¿½±´Ê£ÓàµÄÊı¾İ*/
+        /*æ‹·è´å‰©ä½™çš„æ•°æ®*/
         memcpy( (uint8_t*)((uint8_t*)buffer + bufferoffset),(uint8_t*)((uint8_t*)q->payload+payloadoffset),byteslefttocopy );
         bufferoffset = bufferoffset+byteslefttocopy;
         framelength = framelength+byteslefttocopy;
     }
     
-    /*µ±ËùÓĞÒª·¢ËÍµÄÊı¾İ¶¼·Å½ø·¢ËÍÃèÊö·ûµÄTx BufferÒÔºó¾Í¿É·¢ËÍ´ËÖ¡ÁË*/
+    /*å½“æ‰€æœ‰è¦å‘é€çš„æ•°æ®éƒ½æ”¾è¿›å‘é€æè¿°ç¬¦çš„Tx Bufferä»¥åå°±å¯å‘é€æ­¤å¸§äº†*/
     HAL_ETH_TransmitFrame(&g_eth_handler,framelength);
     errval = ERR_OK;
 error:            
-    /*·¢ËÍ»º³åÇø·¢ÉúÏÂÒç£¬Ò»µ©·¢ËÍ»º³åÇø·¢ÉúÏÂÒçTxDMA»á½øÈë¹ÒÆğ×´Ì¬*/
+    /*å‘é€ç¼“å†²åŒºå‘ç”Ÿä¸‹æº¢ï¼Œä¸€æ—¦å‘é€ç¼“å†²åŒºå‘ç”Ÿä¸‹æº¢TxDMAä¼šè¿›å…¥æŒ‚èµ·çŠ¶æ€*/
     if ((g_eth_handler.Instance->DMASR&ETH_DMASR_TUS)!= (uint32_t)RESET)
     {
-        /*Çå³ıÏÂÒç±êÖ¾*/
+        /*æ¸…é™¤ä¸‹æº¢æ ‡å¿—*/
         g_eth_handler.Instance->DMASR = ETH_DMASR_TUS;
-        /*µ±·¢ËÍÖ¡ÖĞ³öÏÖÏÂÒç´íÎóµÄÊ±ºòTxDMA»á¹ÒÆğ£¬ÕâÊ±ºòĞèÒªÏòDMATPDR¼Ä´æÆ÷*/
-        /*Ëæ±ãĞ´ÈëÒ»¸öÖµÀ´½«Æä»½ĞÑ£¬´Ë´¦ÎÒÃÇĞ´0*/
+        /*å½“å‘é€å¸§ä¸­å‡ºç°ä¸‹æº¢é”™è¯¯çš„æ—¶å€™TxDMAä¼šæŒ‚èµ·ï¼Œè¿™æ—¶å€™éœ€è¦å‘DMATPDRå¯„å­˜å™¨*/
+        /*éšä¾¿å†™å…¥ä¸€ä¸ªå€¼æ¥å°†å…¶å”¤é†’ï¼Œæ­¤å¤„æˆ‘ä»¬å†™0*/
         g_eth_handler.Instance->DMATPDR=0;
     }
     
@@ -242,22 +242,22 @@ low_level_input(struct netif *netif)
     uint32_t byteslefttocopy = 0;
     uint32_t i = 0;
   
-    if (HAL_ETH_GetReceivedFrame(&g_eth_handler)!=HAL_OK)  /*ÅĞ¶ÏÊÇ·ñ½ÓÊÕµ½Êı¾İ*/
+    if (HAL_ETH_GetReceivedFrame(&g_eth_handler)!=HAL_OK)  /*åˆ¤æ–­æ˜¯å¦æ¥æ”¶åˆ°æ•°æ®*/
     return NULL;
     
-    len = g_eth_handler.RxFrameInfos.length;                /*»ñÈ¡½ÓÊÕµ½µÄÒÔÌ«ÍøÖ¡³¤¶È*/
+    len = g_eth_handler.RxFrameInfos.length;                /*è·å–æ¥æ”¶åˆ°çš„ä»¥å¤ªç½‘å¸§é•¿åº¦*/
     
 #if ETH_PAD_SIZE
   len += ETH_PAD_SIZE; /* allow room for Ethernet padding */
 #endif
     
-    buffer = (uint8_t *)g_eth_handler.RxFrameInfos.buffer;  /*»ñÈ¡½ÓÊÕµ½µÄÒÔÌ«ÍøÖ¡µÄÊı¾İbuffer*/
+    buffer = (uint8_t *)g_eth_handler.RxFrameInfos.buffer;  /*è·å–æ¥æ”¶åˆ°çš„ä»¥å¤ªç½‘å¸§çš„æ•°æ®buffer*/
   
-    p = pbuf_alloc(PBUF_RAW,len,PBUF_POOL);     /*ÉêÇëpbuf*/
+    p = pbuf_alloc(PBUF_RAW,len,PBUF_POOL);     /*ç”³è¯·pbuf*/
     
-    if (p != NULL)                                        /*pbufÉêÇë³É¹¦*/
+    if (p != NULL)                                        /*pbufç”³è¯·æˆåŠŸ*/
     {
-        dmarxdesc = g_eth_handler.RxFrameInfos.FSRxDesc;    /*»ñÈ¡½ÓÊÕÃèÊö·ûÁ´±íÖĞµÄµÚÒ»¸öÃèÊö·û*/
+        dmarxdesc = g_eth_handler.RxFrameInfos.FSRxDesc;    /*è·å–æ¥æ”¶æè¿°ç¬¦é“¾è¡¨ä¸­çš„ç¬¬ä¸€ä¸ªæè¿°ç¬¦*/
         bufferoffset = 0;
         
         for (q = p;q != NULL;q = q->next)
@@ -265,49 +265,49 @@ low_level_input(struct netif *netif)
             byteslefttocopy = q->len;
             payloadoffset = 0;
             
-            /*½«½ÓÊÕÃèÊö·ûÖĞRx BufferµÄÊı¾İ¿½±´µ½pbufÖĞ*/
+            /*å°†æ¥æ”¶æè¿°ç¬¦ä¸­Rx Bufferçš„æ•°æ®æ‹·è´åˆ°pbufä¸­*/
             while ((byteslefttocopy + bufferoffset) > ETH_RX_BUF_SIZE )
             {
-                /*½«Êı¾İ¿½±´µ½pbufÖĞ*/
+                /*å°†æ•°æ®æ‹·è´åˆ°pbufä¸­*/
                 memcpy((uint8_t*)((uint8_t*)q->payload+payloadoffset),(uint8_t*)((uint8_t*)buffer + bufferoffset),(ETH_RX_BUF_SIZE - bufferoffset));
-                 /*dmarxdescÏòÏÂÒ»¸ö½ÓÊÕÃèÊö·û*/
+                 /*dmarxdescå‘ä¸‹ä¸€ä¸ªæ¥æ”¶æè¿°ç¬¦*/
                 dmarxdesc = (ETH_DMADescTypeDef *)(dmarxdesc->Buffer2NextDescAddr);
-                /*¸üĞÂbufferµØÖ·£¬Ö¸ÏòĞÂµÄ½ÓÊÕÃèÊö·ûµÄRx Buffer*/
+                /*æ›´æ–°bufferåœ°å€ï¼ŒæŒ‡å‘æ–°çš„æ¥æ”¶æè¿°ç¬¦çš„Rx Buffer*/
                 buffer = (uint8_t *)(dmarxdesc->Buffer1Addr);
  
                 byteslefttocopy = byteslefttocopy - (ETH_RX_BUF_SIZE - bufferoffset);
                 payloadoffset = payloadoffset + (ETH_RX_BUF_SIZE - bufferoffset);
                 bufferoffset = 0;
             }
-            /*¿½±´Ê£ÓàµÄÊı¾İ*/
+            /*æ‹·è´å‰©ä½™çš„æ•°æ®*/
             memcpy((uint8_t*)((uint8_t*)q->payload+payloadoffset),(uint8_t*)((uint8_t*)buffer + bufferoffset),byteslefttocopy);
             bufferoffset = bufferoffset + byteslefttocopy;
         }
     }
     else
     {
-        /* drop packet();  ¶ª°üº¯Êı×ÔĞĞ±àĞ´*/
+        /* drop packet();  ä¸¢åŒ…å‡½æ•°è‡ªè¡Œç¼–å†™*/
         LINK_STATS_INC(link.memerr);
         LINK_STATS_INC(link.drop);
         MIB2_STATS_NETIF_INC(netif, ifindiscards);
     }
     
-    /*ÊÍ·ÅDMAÃèÊö·û*/
+    /*é‡Šæ”¾DMAæè¿°ç¬¦*/
     dmarxdesc = g_eth_handler.RxFrameInfos.FSRxDesc;
     
     for (i = 0;i < g_eth_handler.RxFrameInfos.SegCount; i ++)
     {  
-        dmarxdesc->Status |= ETH_DMARXDESC_OWN;       /*±ê¼ÇÃèÊö·û¹éDMAËùÓĞ*/
+        dmarxdesc->Status |= ETH_DMARXDESC_OWN;       /*æ ‡è®°æè¿°ç¬¦å½’DMAæ‰€æœ‰*/
         dmarxdesc = (ETH_DMADescTypeDef *)(dmarxdesc->Buffer2NextDescAddr);
     }
     
-    g_eth_handler.RxFrameInfos.SegCount = 0;           /*Çå³ı¶Î¼ÆÊıÆ÷*/
+    g_eth_handler.RxFrameInfos.SegCount = 0;           /*æ¸…é™¤æ®µè®¡æ•°å™¨*/
     
-    if ((g_eth_handler.Instance->DMASR&ETH_DMASR_RBUS) != (uint32_t)RESET)  /*½ÓÊÕ»º³åÇø²»¿ÉÓÃ*/
+    if ((g_eth_handler.Instance->DMASR&ETH_DMASR_RBUS) != (uint32_t)RESET)  /*æ¥æ”¶ç¼“å†²åŒºä¸å¯ç”¨*/
     {
-        /*Çå³ı½ÓÊÕ»º³åÇø²»¿ÉÓÃ±êÖ¾*/
+        /*æ¸…é™¤æ¥æ”¶ç¼“å†²åŒºä¸å¯ç”¨æ ‡å¿—*/
         g_eth_handler.Instance->DMASR = ETH_DMASR_RBUS;
-        /*µ±½ÓÊÕ»º³åÇø²»¿ÉÓÃµÄÊ±ºòRxDMA»á½øÈ¥¹ÒÆğ×´Ì¬£¬Í¨¹ıÏòDMARPDRĞ´ÈëÈÎÒâÒ»¸öÖµÀ´»½ĞÑRx DMA*/
+        /*å½“æ¥æ”¶ç¼“å†²åŒºä¸å¯ç”¨çš„æ—¶å€™RxDMAä¼šè¿›å»æŒ‚èµ·çŠ¶æ€ï¼Œé€šè¿‡å‘DMARPDRå†™å…¥ä»»æ„ä¸€ä¸ªå€¼æ¥å”¤é†’Rx DMA*/
         g_eth_handler.Instance->DMARPDR = 0;
     }
     
@@ -335,19 +335,19 @@ ethernetif_input(void *pParams)
     {
         if (xSemaphoreTake( g_rx_semaphore, portMAX_DELAY ) == pdTRUE)
         {
-            /* ½«½ÓÊÕµ½µÄ°üÒÆ¶¯µ½ĞÂµÄpbufÖĞ */
+            /* å°†æ¥æ”¶åˆ°çš„åŒ…ç§»åŠ¨åˆ°æ–°çš„pbufä¸­ */
             taskENTER_CRITICAL();
 REGAIN_PBUF:
-            /* µ÷ÓÃlow_level_inputº¯Êı½ÓÊÕÊı¾İ */
+            /* è°ƒç”¨low_level_inputå‡½æ•°æ¥æ”¶æ•°æ® */
             p = low_level_input(netif);
             taskEXIT_CRITICAL();
 
-            /* Ö¸Ïò°üÓĞĞ§¸ºÔØ£¬Ëü´ÓÒ»¸öÒÔÌ«Íø±¨Í·¿ªÊ¼ */
+            /* æŒ‡å‘åŒ…æœ‰æ•ˆè´Ÿè½½ï¼Œå®ƒä»ä¸€ä¸ªä»¥å¤ªç½‘æŠ¥å¤´å¼€å§‹ */
             if (p != NULL)
             {
                 taskENTER_CRITICAL();
 
-                /* µ÷ÓÃnetif½á¹¹ÌåÖĞµÄinput×Ö¶Î(Ò»¸öº¯Êı)À´´¦ÀíÊı¾İ°ü */
+                /* è°ƒç”¨netifç»“æ„ä½“ä¸­çš„inputå­—æ®µ(ä¸€ä¸ªå‡½æ•°)æ¥å¤„ç†æ•°æ®åŒ… */
                 if (netif->input(p, netif) != ERR_OK)
                 {
                     LWIP_DEBUGF(NETIF_DEBUG, ("ethernetif_input: IP input error\n"));

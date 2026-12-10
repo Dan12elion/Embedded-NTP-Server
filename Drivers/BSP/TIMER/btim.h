@@ -1,25 +1,25 @@
 /**
  ****************************************************************************************************
  * @file        btim.h
- * @author      ÕıµãÔ­×ÓÍÅ¶Ó(ALIENTEK)
+ * @author      æ­£ç‚¹åŸå­å›¢é˜Ÿ(ALIENTEK)
  * @version     V1.1
  * @date        2021-11-29
- * @brief       »ù±¾¶¨Ê±Æ÷ Çı¶¯´úÂë
- * @license     Copyright (c) 2020-2032, ¹ãÖİÊĞĞÇÒíµç×Ó¿Æ¼¼ÓĞÏŞ¹«Ë¾
+ * @brief       åŸºæœ¬å®šæ—¶å™¨ é©±åŠ¨ä»£ç 
+ * @license     Copyright (c) 2020-2032, å¹¿å·å¸‚æ˜Ÿç¿¼ç”µå­ç§‘æŠ€æœ‰é™å…¬å¸
  ****************************************************************************************************
  * @attention
  *
- * ÊµÑéÆ½Ì¨:ÕıµãÔ­×Ó STM32F407¿ª·¢°å
- * ÔÚÏßÊÓÆµ:www.yuanzige.com
- * ¼¼ÊõÂÛÌ³:www.openedv.com
- * ¹«Ë¾ÍøÖ·:www.alientek.com
- * ¹ºÂòµØÖ·:openedv.taobao.com
+ * å®éªŒå¹³å°:æ­£ç‚¹åŸå­ STM32F407å¼€å‘æ¿
+ * åœ¨çº¿è§†é¢‘:www.yuanzige.com
+ * æŠ€æœ¯è®ºå›:www.openedv.com
+ * å…¬å¸ç½‘å€:www.alientek.com
+ * è´­ä¹°åœ°å€:openedv.taobao.com
  *
- * ĞŞ¸ÄËµÃ÷
+ * ä¿®æ”¹è¯´æ˜
  * V1.0 20211015
- * µÚÒ»´Î·¢²¼
+ * ç¬¬ä¸€æ¬¡å‘å¸ƒ
  * V1.1 20211129
- * Ìí¼Ó¶¨Ê±Æ÷3³õÊ¼»¯º¯ÊıÓëÖĞ¶Ïº¯Êı
+ * æ·»åŠ å®šæ—¶å™¨3åˆå§‹åŒ–å‡½æ•°ä¸ä¸­æ–­å‡½æ•°
  ****************************************************************************************************
  */
 
@@ -29,29 +29,29 @@
 #include "./SYSTEM/sys/sys.h"
 
 /******************************************************************************************/
-/* »ù±¾¶¨Ê±Æ÷ ¶¨Òå */
+/* åŸºæœ¬å®šæ—¶å™¨ å®šä¹‰ */
 
-/* TIMX ÖĞ¶Ï¶¨Òå 
- * Ä¬ÈÏÊÇÕë¶ÔTIM6/TIM7
- * ×¢Òâ: Í¨¹ıĞŞ¸ÄÕâ4¸öºê¶¨Òå,¿ÉÒÔÖ§³ÖTIM1~TIM8ÈÎÒâÒ»¸ö¶¨Ê±Æ÷.
+/* TIMX ä¸­æ–­å®šä¹‰ 
+ * é»˜è®¤æ˜¯é’ˆå¯¹TIM6/TIM7
+ * æ³¨æ„: é€šè¿‡ä¿®æ”¹è¿™4ä¸ªå®å®šä¹‰,å¯ä»¥æ”¯æŒTIM1~TIM8ä»»æ„ä¸€ä¸ªå®šæ—¶å™¨.
  */
 
 #define BTIM_TIM3_INT                       TIM3
 #define BTIM_TIM3_INT_IRQn                  TIM3_IRQn
 #define BTIM_TIM3_INT_IRQHandler            TIM3_IRQHandler
-#define BTIM_TIM3_INT_CLK_ENABLE()          do{ __HAL_RCC_TIM3_CLK_ENABLE(); }while(0)  /* TIM3 Ê±ÖÓÊ¹ÄÜ */
+#define BTIM_TIM3_INT_CLK_ENABLE()          do{ __HAL_RCC_TIM3_CLK_ENABLE(); }while(0)  /* TIM3 æ—¶é’Ÿä½¿èƒ½ */
 
 
 #define BTIM_TIM6_INT                       TIM6
 #define BTIM_TIM6_INT_IRQn                  TIM6_DAC_IRQn
 #define BTIM_TIM6_INT_IRQHandler            TIM6_DAC_IRQHandler
-#define BTIM_TIM6_INT_CLK_ENABLE()          do{ __HAL_RCC_TIM6_CLK_ENABLE(); }while(0)  /* TIM6 Ê±ÖÓÊ¹ÄÜ */
+#define BTIM_TIM6_INT_CLK_ENABLE()          do{ __HAL_RCC_TIM6_CLK_ENABLE(); }while(0)  /* TIM6 æ—¶é’Ÿä½¿èƒ½ */
 
 
 /******************************************************************************************/
 
-void btim_tim3_int_init(uint16_t arr, uint16_t psc);    /* »ù±¾¶¨Ê±Æ÷ ¶¨Ê±ÖĞ¶Ï³õÊ¼»¯º¯Êı */
-void btim_tim6_int_init(uint16_t arr, uint16_t psc);    /* »ù±¾¶¨Ê±Æ÷ ¶¨Ê±ÖĞ¶Ï³õÊ¼»¯º¯Êı */
+void btim_tim3_int_init(uint16_t arr, uint16_t psc);    /* åŸºæœ¬å®šæ—¶å™¨ å®šæ—¶ä¸­æ–­åˆå§‹åŒ–å‡½æ•° */
+void btim_tim6_int_init(uint16_t arr, uint16_t psc);    /* åŸºæœ¬å®šæ—¶å™¨ å®šæ—¶ä¸­æ–­åˆå§‹åŒ–å‡½æ•° */
 
 #endif
 

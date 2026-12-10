@@ -23,6 +23,8 @@
 #include "stm32f4xx_it.h"
 #include "stm32f4xx_hal.h"
 #include "./SYSTEM/sys/sys.h"
+#include "stdio.h"
+#include "./BSP/GPIO/gpio.h"
 /** @addtogroup STM32F4xx_HAL_Examples
   * @{
   */
@@ -57,12 +59,44 @@ void NMI_Handler(void)
   * @param  None
   * @retval None
   */
-void HardFault_Handler(void)
+/* HardFault 现场处理：由下面的汇编入口传入出错时的栈指针与 EXC_RETURN */
+void hard_fault_handler_c(uint32_t *sp, uint32_t exc_return)
 {
-  /* Go to infinite loop when Hard Fault exception occurs */
-  while (1)
+  uint32_t pc   = sp[6];        /* 出错指令地址 */
+  uint32_t lr   = sp[5];        /* 出错前的 LR */
+  uint32_t cfsr = SCB->CFSR;
+  uint32_t hfsr = SCB->HFSR;
+
+  fault_log_save(pc, lr, cfsr, hfsr);               /* 先存后备寄存器，复位后仍可查 */
+
+  if ((USART1->CR1 & USART_CR1_UE) != 0U)           /* 串口未初始化时不打印，避免死等 */
   {
+    printf("\r\n[HARDFAULT] PC=0x%08X LR=0x%08X CFSR=0x%08X HFSR=0x%08X EXC_RET=0x%08X\r\n",
+           (unsigned int)pc, (unsigned int)lr, (unsigned int)cfsr,
+           (unsigned int)hfsr, (unsigned int)exc_return);
   }
+
+  IWDG->KR = 0xAAAAU;                               /* 重装看门狗，尽量留出复位时间 */
+  NVIC_SystemReset();                               /* 复位恢复；下次上电会打印记录 */
+  for (;;) { }
+}
+
+/**
+ * @brief   HardFault 入口（AC5 嵌入汇编）
+ * @note    异常进入时 LR 为 EXC_RETURN：bit2=0 表示使用 MSP，=1 表示使用 PSP；
+ *          把对应栈指针与该值传给 C 处理函数
+ * @param   None
+ * @retval  None
+ */
+__asm void HardFault_Handler(void)
+{
+    IMPORT hard_fault_handler_c
+    TST     LR, #4
+    ITE     EQ
+    MRSEQ   R0, MSP
+    MRSNE   R0, PSP
+    MOV     R1, LR
+    B       hard_fault_handler_c
 }
 
 /**
@@ -104,7 +138,7 @@ void UsageFault_Handler(void)
   }
 }
 
-#if !SYS_SUPPORT_OS /* ʹ��OS */
+#if !SYS_SUPPORT_OS /* 使用OS */
 /**
   * @brief  This function handles SVCall exception.
   * @param  None
@@ -123,7 +157,7 @@ void DebugMon_Handler(void)
 {
 }
 
-#if !SYS_SUPPORT_OS /* ʹ��OS */
+#if !SYS_SUPPORT_OS /* 使用OS */
 /**
   * @brief  This function handles PendSVC exception.
   * @param  None

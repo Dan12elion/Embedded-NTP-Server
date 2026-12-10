@@ -3,26 +3,26 @@
  #include "led.h"
 
 /**
- * @brief       ³õÊ¼»¯LEDÏà¹ØIO¿Ú, ²¢Ê¹ÄÜÊ±ÖÓ
- * @param       ÎŞ
- * @retval      ÎŞ
+ * @brief       åˆå§‹åŒ–LEDç›¸å…³IOå£, å¹¶ä½¿èƒ½æ—¶é’Ÿ
+ * @param       æ— 
+ * @retval      æ— 
  */
 void led_init(void)
 {
     GPIO_InitTypeDef gpio_init_struct;
     
-    LED0_GPIO_CLK_ENABLE();                                 /* LED0Ê±ÖÓÊ¹ÄÜ */
-    LED1_GPIO_CLK_ENABLE();                                 /* LED1Ê±ÖÓÊ¹ÄÜ */
+    LED0_GPIO_CLK_ENABLE();                                 /* LED0æ—¶é’Ÿä½¿èƒ½ */
+    LED1_GPIO_CLK_ENABLE();                                 /* LED1æ—¶é’Ÿä½¿èƒ½ */
 
-    gpio_init_struct.Pin = LED0_GPIO_PIN;                   /* LED0Òı½Å */
-    gpio_init_struct.Mode = GPIO_MODE_OUTPUT_PP;            /* ÍÆÍìÊä³ö */
-    gpio_init_struct.Pull = GPIO_PULLUP;                    /* ÉÏÀ­ */
-    gpio_init_struct.Speed = GPIO_SPEED_FREQ_HIGH;          /* ¸ßËÙ */
-    HAL_GPIO_Init(LED0_GPIO_PORT, &gpio_init_struct);       /* ³õÊ¼»¯LED0Òı½Å */
+    gpio_init_struct.Pin = LED0_GPIO_PIN;                   /* LED0å¼•è„š */
+    gpio_init_struct.Mode = GPIO_MODE_OUTPUT_PP;            /* æ¨æŒ½è¾“å‡º */
+    gpio_init_struct.Pull = GPIO_PULLUP;                    /* ä¸Šæ‹‰ */
+    gpio_init_struct.Speed = GPIO_SPEED_FREQ_HIGH;          /* é«˜é€Ÿ */
+    HAL_GPIO_Init(LED0_GPIO_PORT, &gpio_init_struct);       /* åˆå§‹åŒ–LED0å¼•è„š */
 
-    gpio_init_struct.Pin = LED1_GPIO_PIN;                   /* LED1Òı½Å */
-    HAL_GPIO_Init(LED1_GPIO_PORT, &gpio_init_struct);       /* ³õÊ¼»¯LED1Òı½Å */
+    gpio_init_struct.Pin = LED1_GPIO_PIN;                   /* LED1å¼•è„š */
+    HAL_GPIO_Init(LED1_GPIO_PORT, &gpio_init_struct);       /* åˆå§‹åŒ–LED1å¼•è„š */
     
-    LED0(1);                                                /* ¹Ø±Õ LED0 */
-    LED1(1);                                                /* ¹Ø±Õ LED1 */
+    LED0(1);                                                /* å…³é—­ LED0 */
+    LED1(1);                                                /* å…³é—­ LED1 */
 }

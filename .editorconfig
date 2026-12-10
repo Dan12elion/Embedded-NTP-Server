@@ -1,0 +1,30 @@
+# 编辑约定（与交接文档「8.3 文件编码注意事项」配套）
+# 目的：让新写的代码不再出现 GBK/UTF-8 混杂、全角标点和 LF/CRLF 混用。
+root = true
+
+[*]
+charset = utf-8
+end_of_line = crlf
+insert_final_newline = true
+trim_trailing_whitespace = false
+
+# C 源码：保留作者原有缩进风格（本工程混用 tab/空格），只约束编码与换行
+[*.{c,h}]
+charset = utf-8
+end_of_line = crlf
+
+# ARM 汇编（Keil armasm）
+[*.s]
+charset = utf-8
+end_of_line = crlf
+
+# 文档统一 UTF-8
+[*.md]
+charset = utf-8
+end_of_line = crlf
+
+# Windows 批处理在中文控制台（代码页 936）下需要本地编码才能正确回显，
+# 因此 .bat 不做 UTF-8 转换（tools/check_source_hygiene.py 已将其列入白名单）。
+[*.bat]
+charset = latin1
+end_of_line = crlf

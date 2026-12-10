@@ -1,23 +1,23 @@
 /**
  ****************************************************************************************************
  * @file        dma.c
- * @author      ÕıµãÔ­×ÓÍÅ¶Ó(ALIENTEK)
+ * @author      æ­£ç‚¹åŸå­å›¢é˜Ÿ(ALIENTEK)
  * @version     V1.0
  * @date        2021-10-20
- * @brief       DMA Çı¶¯´úÂë
- * @license     Copyright (c) 2020-2032, ¹ãÖİÊĞĞÇÒíµç×Ó¿Æ¼¼ÓĞÏŞ¹«Ë¾
+ * @brief       DMA é©±åŠ¨ä»£ç 
+ * @license     Copyright (c) 2020-2032, å¹¿å·å¸‚æ˜Ÿç¿¼ç”µå­ç§‘æŠ€æœ‰é™å…¬å¸
  ****************************************************************************************************
  * @attention
  *
- * ÊµÑéÆ½Ì¨:ÕıµãÔ­×Ó Ì½Ë÷Õß F407¿ª·¢°å
- * ÔÚÏßÊÓÆµ:www.yuanzige.com
- * ¼¼ÊõÂÛÌ³:www.openedv.com
- * ¹«Ë¾ÍøÖ·:www.alientek.com
- * ¹ºÂòµØÖ·:openedv.taobao.com
+ * å®éªŒå¹³å°:æ­£ç‚¹åŸå­ æ¢ç´¢è€… F407å¼€å‘æ¿
+ * åœ¨çº¿è§†é¢‘:www.yuanzige.com
+ * æŠ€æœ¯è®ºå›:www.openedv.com
+ * å…¬å¸ç½‘å€:www.alientek.com
+ * è´­ä¹°åœ°å€:openedv.taobao.com
  *
- * ĞŞ¸ÄËµÃ÷
+ * ä¿®æ”¹è¯´æ˜
  * V1.0 20211020
- * µÚÒ»´Î·¢²¼
+ * ç¬¬ä¸€æ¬¡å‘å¸ƒ
  *
  ****************************************************************************************************
  */
@@ -26,46 +26,46 @@
 #include "./SYSTEM/delay/delay.h"
 
 
-DMA_HandleTypeDef  hdma_usart1_tx;                  /* DMA¾ä±ú */
+DMA_HandleTypeDef  hdma_usart1_tx;                  /* DMAå¥æŸ„ */
 DMA_HandleTypeDef  hdma_usart1_rx;
 
-extern UART_HandleTypeDef huart1;         /* UART¾ä±ú */
+extern UART_HandleTypeDef huart1;         /* UARTå¥æŸ„ */
 
 /**
- * @brief       ´®¿ÚTX DMA³õÊ¼»¯º¯Êı
- *   @note      ÕâÀïµÄ´«ÊäĞÎÊ½ÊÇ¹Ì¶¨µÄ, ÕâµãÒª¸ù¾İ²»Í¬µÄÇé¿öÀ´ĞŞ¸Ä
- *              ´Ó´æ´¢Æ÷ -> ÍâÉèÄ£Ê½/8Î»Êı¾İ¿í¶È/´æ´¢Æ÷ÔöÁ¿Ä£Ê½
+ * @brief       ä¸²å£TX DMAåˆå§‹åŒ–å‡½æ•°
+ *   @note      è¿™é‡Œçš„ä¼ è¾“å½¢å¼æ˜¯å›ºå®šçš„, è¿™ç‚¹è¦æ ¹æ®ä¸åŒçš„æƒ…å†µæ¥ä¿®æ”¹
+ *              ä»å­˜å‚¨å™¨ -> å¤–è®¾æ¨¡å¼/8ä½æ•°æ®å®½åº¦/å­˜å‚¨å™¨å¢é‡æ¨¡å¼
  *
- * @param       dma_stream_handle : DMAÊı¾İÁ÷,DMA1_Stream0~7/DMA2_Stream0~7
- * @retval      ÎŞ
+ * @param       dma_stream_handle : DMAæ•°æ®æµ,DMA1_Stream0~7/DMA2_Stream0~7
+ * @retval      æ— 
  */
 void dma_init(DMA_Stream_TypeDef *dma_stream_handle, uint32_t ch)
 { 
-    if ((uint32_t)dma_stream_handle > (uint32_t)DMA2)       /* µÃµ½µ±Ç°streamÊÇÊôÓÚDMA2»¹ÊÇDMA1 */
+    if ((uint32_t)dma_stream_handle > (uint32_t)DMA2)       /* å¾—åˆ°å½“å‰streamæ˜¯å±äºDMA2è¿˜æ˜¯DMA1 */
     {
-        __HAL_RCC_DMA2_CLK_ENABLE();                        /* DMA2Ê±ÖÓÊ¹ÄÜ */
+        __HAL_RCC_DMA2_CLK_ENABLE();                        /* DMA2æ—¶é’Ÿä½¿èƒ½ */
     }
     else
     {
-        __HAL_RCC_DMA1_CLK_ENABLE();                        /* DMA1Ê±ÖÓÊ¹ÄÜ */
+        __HAL_RCC_DMA1_CLK_ENABLE();                        /* DMA1æ—¶é’Ÿä½¿èƒ½ */
     }
 
-    __HAL_LINKDMA(&huart1, hdmatx, hdma_usart1_tx);   /* ½«DMAÓëUSART1ÁªÏµÆğÀ´(·¢ËÍDMA) */
+    __HAL_LINKDMA(&huart1, hdmatx, hdma_usart1_tx);   /* å°†DMAä¸USART1è”ç³»èµ·æ¥(å‘é€DMA) */
 
-    /* Tx DMAÅäÖÃ */
-    hdma_usart1_tx.Instance = dma_stream_handle;                    /* Êı¾İÁ÷Ñ¡Ôñ */
-    hdma_usart1_tx.Init.Channel = ch;                               /* DMAÍ¨µÀÑ¡Ôñ */
-    hdma_usart1_tx.Init.Direction = DMA_MEMORY_TO_PERIPH;           /* ´æ´¢Æ÷µ½ÍâÉè */
-    hdma_usart1_tx.Init.PeriphInc = DMA_PINC_DISABLE;               /* ÍâÉè·ÇÔöÁ¿Ä£Ê½ */
-    hdma_usart1_tx.Init.MemInc = DMA_MINC_ENABLE;                   /* ´æ´¢Æ÷ÔöÁ¿Ä£Ê½ */
-    hdma_usart1_tx.Init.PeriphDataAlignment = DMA_PDATAALIGN_BYTE;  /* ÍâÉèÊı¾İ³¤¶È:8Î» */
-    hdma_usart1_tx.Init.MemDataAlignment = DMA_MDATAALIGN_BYTE;     /* ´æ´¢Æ÷Êı¾İ³¤¶È:8Î» */
-    hdma_usart1_tx.Init.Mode = DMA_NORMAL;                          /* ÍâÉèÁ÷¿ØÄ£Ê½ */
-    hdma_usart1_tx.Init.Priority = DMA_PRIORITY_MEDIUM;             /* ÖĞµÈÓÅÏÈ¼¶ */
-    hdma_usart1_tx.Init.FIFOMode = DMA_FIFOMODE_DISABLE;            /* ¹Ø±ÕFIFOÄ£Ê½ */
-    hdma_usart1_tx.Init.FIFOThreshold = DMA_FIFO_THRESHOLD_FULL;    /* FIFOãĞÖµÅäÖÃ */
-    hdma_usart1_tx.Init.MemBurst = DMA_MBURST_SINGLE;               /* ´æ´¢Æ÷Í»·¢µ¥´Î´«Êä */
-    hdma_usart1_tx.Init.PeriphBurst = DMA_PBURST_SINGLE;            /* ÍâÉèÍ»·¢µ¥´Î´«Êä */
+    /* Tx DMAé…ç½® */
+    hdma_usart1_tx.Instance = dma_stream_handle;                    /* æ•°æ®æµé€‰æ‹© */
+    hdma_usart1_tx.Init.Channel = ch;                               /* DMAé€šé“é€‰æ‹© */
+    hdma_usart1_tx.Init.Direction = DMA_MEMORY_TO_PERIPH;           /* å­˜å‚¨å™¨åˆ°å¤–è®¾ */
+    hdma_usart1_tx.Init.PeriphInc = DMA_PINC_DISABLE;               /* å¤–è®¾éå¢é‡æ¨¡å¼ */
+    hdma_usart1_tx.Init.MemInc = DMA_MINC_ENABLE;                   /* å­˜å‚¨å™¨å¢é‡æ¨¡å¼ */
+    hdma_usart1_tx.Init.PeriphDataAlignment = DMA_PDATAALIGN_BYTE;  /* å¤–è®¾æ•°æ®é•¿åº¦:8ä½ */
+    hdma_usart1_tx.Init.MemDataAlignment = DMA_MDATAALIGN_BYTE;     /* å­˜å‚¨å™¨æ•°æ®é•¿åº¦:8ä½ */
+    hdma_usart1_tx.Init.Mode = DMA_NORMAL;                          /* å¤–è®¾æµæ§æ¨¡å¼ */
+    hdma_usart1_tx.Init.Priority = DMA_PRIORITY_MEDIUM;             /* ä¸­ç­‰ä¼˜å…ˆçº§ */
+    hdma_usart1_tx.Init.FIFOMode = DMA_FIFOMODE_DISABLE;            /* å…³é—­FIFOæ¨¡å¼ */
+    hdma_usart1_tx.Init.FIFOThreshold = DMA_FIFO_THRESHOLD_FULL;    /* FIFOé˜ˆå€¼é…ç½® */
+    hdma_usart1_tx.Init.MemBurst = DMA_MBURST_SINGLE;               /* å­˜å‚¨å™¨çªå‘å•æ¬¡ä¼ è¾“ */
+    hdma_usart1_tx.Init.PeriphBurst = DMA_PBURST_SINGLE;            /* å¤–è®¾çªå‘å•æ¬¡ä¼ è¾“ */
 
     HAL_DMA_DeInit(&hdma_usart1_tx);
     HAL_DMA_Init(&hdma_usart1_tx);
