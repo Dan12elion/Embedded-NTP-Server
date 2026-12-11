@@ -45,8 +45,8 @@ extern uint32_t SystemCoreClock;
 /* 钩子函数相关定义 */
 #define configUSE_IDLE_HOOK                             0                       /* 1: 使能空闲任务钩子函数, 无默认需定义  */
 #define configUSE_TICK_HOOK                             0                       /* 1: 使能SysTick中断钩子函数, 无默认需定义 */
-#define configCHECK_FOR_STACK_OVERFLOW                  0                       /* 1: 使能栈溢出检测方法1, 2: 使能栈溢出检测方法2, 默认: 0 */
-#define configUSE_MALLOC_FAILED_HOOK                    0                       /* 1: 使能动态内存申请失败钩子函数, 默认: 0 */
+#define configCHECK_FOR_STACK_OVERFLOW                  2                       /* 1: 使能栈溢出检测方法1, 2: 使能栈溢出检测方法2, 默认: 0 */
+#define configUSE_MALLOC_FAILED_HOOK                    1                       /* 1: 使能动态内存申请失败钩子函数, 默认: 0 */
 #define configUSE_DAEMON_TASK_STARTUP_HOOK              0                       /* 1: 使能定时器服务任务首次执行前的钩子函数, 默认: 0 */
 
 /* 运行时间和任务状态统计相关定义 */

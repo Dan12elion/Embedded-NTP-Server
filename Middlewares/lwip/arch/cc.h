@@ -25,7 +25,7 @@ typedef u32_t mem_ptr_t;
 #define X32_F "x"
 #define SZT_F "uz"
 
-/* 选择小端模式 */
+/* 閫夋嫨灏忕妯″紡 */
 #define BYTE_ORDER LITTLE_ENDIAN
 
 /* define compiler specific symbols */

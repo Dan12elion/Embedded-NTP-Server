@@ -4,6 +4,6 @@
 #define __FREERTOS_DEMO_H
  
 
-void freertos_demo(void);   /* ´´½¨lwIPµÄÈÎÎñº¯Êý */
+void freertos_demo(void);   /* åˆ›å»ºlwIPçš„ä»»åŠ¡å‡½æ•° */
  
 #endif

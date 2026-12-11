@@ -1,23 +1,23 @@
 /**
  ****************************************************************************************************
  * @file        gtim.c
- * @author      ÕıµãÔ­×ÓÍÅ¶Ó(ALIENTEK)
+ * @author      æ­£ç‚¹åŸå­å›¢é˜Ÿ(ALIENTEK)
  * @version     V1.0
  * @date        2021-10-15
- * @brief       Í¨ÓÃ¶¨Ê±Æ÷ Çı¶¯´úÂë
- * @license     Copyright (c) 2020-2032, ¹ãÖİÊĞĞÇÒíµç×Ó¿Æ¼¼ÓĞÏŞ¹«Ë¾
+ * @brief       é€šç”¨å®šæ—¶å™¨ é©±åŠ¨ä»£ç 
+ * @license     Copyright (c) 2020-2032, å¹¿å·å¸‚æ˜Ÿç¿¼ç”µå­ç§‘æŠ€æœ‰é™å…¬å¸
  ****************************************************************************************************
  * @attention
  *
- * ÊµÑéÆ½Ì¨:ÕıµãÔ­×Ó STM32F407¿ª·¢°å
- * ÔÚÏßÊÓÆµ:www.yuanzige.com
- * ¼¼ÊõÂÛÌ³:www.openedv.com
- * ¹«Ë¾ÍøÖ·:www.alientek.com
- * ¹ºÂòµØÖ·:openedv.taobao.com
+ * å®éªŒå¹³å°:æ­£ç‚¹åŸå­ STM32F407å¼€å‘æ¿
+ * åœ¨çº¿è§†é¢‘:www.yuanzige.com
+ * æŠ€æœ¯è®ºå›:www.openedv.com
+ * å…¬å¸ç½‘å€:www.alientek.com
+ * è´­ä¹°åœ°å€:openedv.taobao.com
  *
- * ĞŞ¸ÄËµÃ÷
+ * ä¿®æ”¹è¯´æ˜
  * V1.0 20211015
- * µÚÒ»´Î·¢²¼
+ * ç¬¬ä¸€æ¬¡å‘å¸ƒ
  *
  ****************************************************************************************************
  */
@@ -27,61 +27,61 @@
 
 /******************************************************************************************/
 
-/* ¶¨Ê±Æ÷ÅäÖÃ¾ä±ú ¶¨Òå */
-TIM_HandleTypeDef g_timx_handle; /* ¶¨Ê±Æ÷x¾ä±ú */
+/* å®šæ—¶å™¨é…ç½®å¥æŸ„ å®šä¹‰ */
+TIM_HandleTypeDef g_timx_handle; /* å®šæ—¶å™¨xå¥æŸ„ */
 
 /******************************************************************************************/
-/* HAL Í¨ÓÃ»Øµ÷½Ó¿Úº¯Êı */
+/* HAL é€šç”¨å›è°ƒæ¥å£å‡½æ•° */
 
 
 
 /**
- * @brief       ¶¨Ê±Æ÷¸üĞÂÖĞ¶Ï»Øµ÷º¯Êı
- * @param        htim:¶¨Ê±Æ÷¾ä±úÖ¸Õë
- * @note        ´Ëº¯Êı»á±»¶¨Ê±Æ÷ÖĞ¶Ïº¯Êı¹²Í¬µ÷ÓÃµÄ
- * @retval      ÎŞ
+ * @brief       å®šæ—¶å™¨æ›´æ–°ä¸­æ–­å›è°ƒå‡½æ•°
+ * @param        htim:å®šæ—¶å™¨å¥æŸ„æŒ‡é’ˆ
+ * @note        æ­¤å‡½æ•°ä¼šè¢«å®šæ—¶å™¨ä¸­æ–­å‡½æ•°å…±åŒè°ƒç”¨çš„
+ * @retval      æ— 
  */
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
-    if (htim == (&g_timx_handle)) /* Í¨ÓÃ¶¨Ê±Æ÷ÖĞ¶ÏÊµÑé»Øµ÷Ö´ĞĞµÄÄÚÈİ */
+    if (htim == (&g_timx_handle)) /* é€šç”¨å®šæ—¶å™¨ä¸­æ–­å®éªŒå›è°ƒæ‰§è¡Œçš„å†…å®¹ */
     {
         LED1_TOGGLE();
     }
 }
 
 /**
- * @brief       Í¨ÓÃ¶¨Ê±Æ÷TIMX¶¨Ê±ÖĞ¶Ï³õÊ¼»¯º¯Êı
+ * @brief       é€šç”¨å®šæ—¶å™¨TIMXå®šæ—¶ä¸­æ–­åˆå§‹åŒ–å‡½æ•°
  * @note
- *              Í¨ÓÃ¶¨Ê±Æ÷µÄÊ±ÖÓÀ´×ÔAPB1,µ±PPRE1 ¡İ 2·ÖÆµµÄÊ±ºò
- *              Í¨ÓÃ¶¨Ê±Æ÷µÄÊ±ÖÓÎªAPB1Ê±ÖÓµÄ2±¶, ¶øAPB1Îª42M, ËùÒÔ¶¨Ê±Æ÷Ê±ÖÓ = 84Mhz
- *              ¶¨Ê±Æ÷Òç³öÊ±¼ä¼ÆËã·½·¨: Tout = ((arr + 1) * (psc + 1)) / Ft us.
- *              Ft=¶¨Ê±Æ÷¹¤×÷ÆµÂÊ,µ¥Î»:Mhz
+ *              é€šç”¨å®šæ—¶å™¨çš„æ—¶é’Ÿæ¥è‡ªAPB1,å½“PPRE1 â‰¥ 2åˆ†é¢‘çš„æ—¶å€™
+ *              é€šç”¨å®šæ—¶å™¨çš„æ—¶é’Ÿä¸ºAPB1æ—¶é’Ÿçš„2å€, è€ŒAPB1ä¸º42M, æ‰€ä»¥å®šæ—¶å™¨æ—¶é’Ÿ = 84Mhz
+ *              å®šæ—¶å™¨æº¢å‡ºæ—¶é—´è®¡ç®—æ–¹æ³•: Tout = ((arr + 1) * (psc + 1)) / Ft us.
+ *              Ft=å®šæ—¶å™¨å·¥ä½œé¢‘ç‡,å•ä½:Mhz
  *
- * @param       arr: ×Ô¶¯ÖØ×°Öµ¡£
- * @param       psc: Ê±ÖÓÔ¤·ÖÆµÊı
- * @retval      ÎŞ
+ * @param       arr: è‡ªåŠ¨é‡è£…å€¼ã€‚
+ * @param       psc: æ—¶é’Ÿé¢„åˆ†é¢‘æ•°
+ * @retval      æ— 
  */
 void gtim_timx_int_init(uint16_t arr, uint16_t psc)
 {
-    GTIM_TIMX_INT_CLK_ENABLE(); /* Ê¹ÄÜTIMxÊ±ÖÓ */
+    GTIM_TIMX_INT_CLK_ENABLE(); /* ä½¿èƒ½TIMxæ—¶é’Ÿ */
 
-    g_timx_handle.Instance = GTIM_TIMX_INT;                     /* Í¨ÓÃ¶¨Ê±Æ÷x */
-    g_timx_handle.Init.Prescaler = psc;                         /* ·ÖÆµ */
-    g_timx_handle.Init.CounterMode = TIM_COUNTERMODE_UP;        /* ÏòÉÏ¼ÆÊıÆ÷ */
-    g_timx_handle.Init.Period = arr;                            /* ×Ô¶¯×°ÔØÖµ */
-    g_timx_handle.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;  /* Ê±ÖÓ·ÖÆµÒò×Ó */
+    g_timx_handle.Instance = GTIM_TIMX_INT;                     /* é€šç”¨å®šæ—¶å™¨x */
+    g_timx_handle.Init.Prescaler = psc;                         /* åˆ†é¢‘ */
+    g_timx_handle.Init.CounterMode = TIM_COUNTERMODE_UP;        /* å‘ä¸Šè®¡æ•°å™¨ */
+    g_timx_handle.Init.Period = arr;                            /* è‡ªåŠ¨è£…è½½å€¼ */
+    g_timx_handle.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;  /* æ—¶é’Ÿåˆ†é¢‘å› å­ */
     HAL_TIM_Base_Init(&g_timx_handle);
 
-    HAL_NVIC_SetPriority(GTIM_TIMX_INT_IRQn, 1, 3);             /* ÉèÖÃÖĞ¶ÏÓÅÏÈ¼¶£¬ÇÀÕ¼ÓÅÏÈ¼¶1£¬×ÓÓÅÏÈ¼¶3 */
-    HAL_NVIC_EnableIRQ(GTIM_TIMX_INT_IRQn);                     /* ¿ªÆôITMxÖĞ¶Ï */
+    HAL_NVIC_SetPriority(GTIM_TIMX_INT_IRQn, 1, 3);             /* è®¾ç½®ä¸­æ–­ä¼˜å…ˆçº§ï¼ŒæŠ¢å ä¼˜å…ˆçº§1ï¼Œå­ä¼˜å…ˆçº§3 */
+    HAL_NVIC_EnableIRQ(GTIM_TIMX_INT_IRQn);                     /* å¼€å¯ITMxä¸­æ–­ */
 
-    HAL_TIM_Base_Start_IT(&g_timx_handle);                      /* Ê¹ÄÜ¶¨Ê±Æ÷xºÍ¶¨Ê±Æ÷x¸üĞÂÖĞ¶Ï */
+    HAL_TIM_Base_Start_IT(&g_timx_handle);                      /* ä½¿èƒ½å®šæ—¶å™¨xå’Œå®šæ—¶å™¨xæ›´æ–°ä¸­æ–­ */
 }
 
 /**
- * @brief       ¶¨Ê±Æ÷ÖĞ¶Ï·şÎñº¯Êı
- * @param       ÎŞ
- * @retval      ÎŞ
+ * @brief       å®šæ—¶å™¨ä¸­æ–­æœåŠ¡å‡½æ•°
+ * @param       æ— 
+ * @retval      æ— 
  */
 void GTIM_TIMX_INT_IRQHandler(void)
 {

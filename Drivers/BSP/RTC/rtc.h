@@ -1,23 +1,23 @@
 /**
  ****************************************************************************************************
  * @file        rtc.h
- * @author      ÕıµãÔ­×ÓÍÅ¶Ó(ALIENTEK)
+ * @author      æ­£ç‚¹åŸå­å›¢é˜Ÿ(ALIENTEK)
  * @version     V1.0
  * @date        2021-10-16
- * @brief       RTC Çı¶¯´úÂë
- * @license     Copyright (c) 2020-2032, ¹ãÖİÊĞĞÇÒíµç×Ó¿Æ¼¼ÓĞÏŞ¹«Ë¾
+ * @brief       RTC é©±åŠ¨ä»£ç 
+ * @license     Copyright (c) 2020-2032, å¹¿å·å¸‚æ˜Ÿç¿¼ç”µå­ç§‘æŠ€æœ‰é™å…¬å¸
  ****************************************************************************************************
  * @attention
  *
- * ÊµÑéÆ½Ì¨:ÕıµãÔ­×Ó Ì½Ë÷Õß F407¿ª·¢°å
- * ÔÚÏßÊÓÆµ:www.yuanzige.com
- * ¼¼ÊõÂÛÌ³:www.openedv.com
- * ¹«Ë¾ÍøÖ·:www.alientek.com
- * ¹ºÂòµØÖ·:openedv.taobao.com
+ * å®éªŒå¹³å°:æ­£ç‚¹åŸå­ æ¢ç´¢è€… F407å¼€å‘æ¿
+ * åœ¨çº¿è§†é¢‘:www.yuanzige.com
+ * æŠ€æœ¯è®ºå›:www.openedv.com
+ * å…¬å¸ç½‘å€:www.alientek.com
+ * è´­ä¹°åœ°å€:openedv.taobao.com
  *
- * ĞŞ¸ÄËµÃ÷
+ * ä¿®æ”¹è¯´æ˜
  * V1.0 20211016
- * µÚÒ»´Î·¢²¼
+ * ç¬¬ä¸€æ¬¡å‘å¸ƒ
  *
  ****************************************************************************************************
  */
@@ -29,19 +29,25 @@
 
 
 extern RTC_HandleTypeDef g_rtc_handle;
+extern volatile uint8_t g_rtc_time_valid;   /* 1=RTC å·²æŒ‰ GNSS æˆæ—¶é…ç½®å®Œæˆ */
 
-uint8_t rtc_init(void);                             /* ³õÊ¼»¯RTC */
-uint32_t rtc_read_bkr(uint32_t bkrx);               /* ¶Áºó±¸¼Ä´æÆ÷ */
-void rtc_write_bkr(uint32_t bkrx, uint32_t data);   /* Ğ´ºó±¸¼Ä´æÆ÷ */
-void rtc_get_time(uint8_t *hour, uint8_t *min, uint8_t *sec, uint8_t *ampm);            /* »ñÈ¡Ê±¼ä */
-HAL_StatusTypeDef rtc_set_time(uint8_t hour, uint8_t min, uint8_t sec, uint8_t ampm);   /* ÉèÖÃÊ±¼ä */
-void rtc_get_date(uint8_t *year, uint8_t *month, uint8_t *date, uint8_t *week);         /* »ñÈ¡ÈÕÆÚ */
-HAL_StatusTypeDef rtc_set_date(uint8_t year, uint8_t month, uint8_t date, uint8_t week);/* ÉèÖÃÈÕÆÚ */
+uint8_t rtc_init(void);                             /* åˆå§‹åŒ–RTC */
+uint32_t rtc_read_bkr(uint32_t bkrx);               /* è¯»åå¤‡å¯„å­˜å™¨ */
+void rtc_write_bkr(uint32_t bkrx, uint32_t data);   /* å†™åå¤‡å¯„å­˜å™¨ */
+void rtc_get_time(uint8_t *hour, uint8_t *min, uint8_t *sec, uint8_t *ampm);            /* è·å–æ—¶é—´ */
+HAL_StatusTypeDef rtc_set_time(uint8_t hour, uint8_t min, uint8_t sec, uint8_t ampm);   /* è®¾ç½®æ—¶é—´ */
+void rtc_get_date(uint8_t *year, uint8_t *month, uint8_t *date, uint8_t *week);         /* è·å–æ—¥æœŸ */
+HAL_StatusTypeDef rtc_set_date(uint8_t year, uint8_t month, uint8_t date, uint8_t week);/* è®¾ç½®æ—¥æœŸ */
 
 void rtc_get_subsec(uint32_t *subsectik);
 
-void rtc_set_wakeup(uint8_t wksel, uint16_t cnt);                                       /* ÉèÖÃÖÜÆÚĞÔ»½ĞÑ */
-uint8_t rtc_get_week(uint16_t year, uint8_t month, uint8_t day);                        /* »ñÈ¡ĞÇÆÚ */
-void rtc_set_alarma(uint8_t week, uint8_t hour, uint8_t min, uint8_t sec);              /* ÉèÖÃÄÖÖÓ */
+void rtc_set_wakeup(uint8_t wksel, uint16_t cnt);                                       /* è®¾ç½®å‘¨æœŸæ€§å”¤é†’ */
+void rtc_set_1hz_callback(void (*cb)(void));                                             /* æ³¨å†Œ 1 Hz å›è°ƒï¼ˆæ—¶é—´æœåŠ¡æä¾›ï¼‰ */
+void rtc_set_utc_unix(uint32_t unix_sec);                                                  /* Unix ç§’(UTC) â†’ RTC æœ¬åœ°æ—¶é—´(UTC+8)ï¼Œ#11 é˜¶æ®µ B */
+void rtc_slew_set(int8_t dir);                                                             /* å¹³æ»‘æ ¡å‡†ï¼š+1 åŠ é€Ÿ / -1 å‡é€Ÿ / 0 å…³é—­ï¼ˆâ‰ˆ488ppmï¼‰ */
+uint8_t rtc_get_week(uint16_t year, uint8_t month, uint8_t day);                        /* è·å–æ˜ŸæœŸ */
+void rtc_utc_to_local8(uint16_t *year, uint8_t *month, uint8_t *day,
+                       uint8_t *hour, uint8_t *week);                                   /* UTC æ¢ç®—ä¸ºä¸œå…«åŒº(å«è·¨æ—¥è¿›ä½) */
+void rtc_set_alarma(uint8_t week, uint8_t hour, uint8_t min, uint8_t sec);              /* è®¾ç½®é—¹é’Ÿ */
 
 #endif
