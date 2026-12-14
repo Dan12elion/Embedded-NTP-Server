@@ -31,6 +31,8 @@
 static uint8_t  s_role[UART_PORT_COUNT];        /* 每个端口的角色 */
 static uint32_t s_baud[UART_PORT_COUNT];        /* 每个端口当前波特率 */
 
+/* 临时诊断（定位 PC7 注入无数据问题，问题解决后删除） */
+
 static char     s_line[UART_PORT_COUNT][UART_ROUTER_LINE_SIZE];
 static uint16_t s_line_len[UART_PORT_COUNT];
 
@@ -193,6 +195,13 @@ static void uart_router_on_line(uint8_t port, const char *line, uint16_t len)
 
     if (s_role[port] == UART_ROLE_GNSS)
     {
+        /* parser_task 只消费 RMC（时间源）：GGA/GSA/GSV 等同样通过校验，
+         * 若一并交付会覆盖 RMC 帧槽，表现为周期性 "GNRMC Invalid!"。此处只收 RMC。 */
+        if ((line[1] == '\0') || (strncmp(&line[3], "RMC", 3) != 0))
+        {
+            return;
+        }
+
         /* 整帧交付：只保留最新一帧，parser_task 取走后清空 */
         taskENTER_CRITICAL();
         if (len < UART_ROUTER_FRAME_SIZE)
