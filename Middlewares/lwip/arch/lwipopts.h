@@ -21,7 +21,9 @@ SYS_LIGHTWEIGHT_PROT==1:如果您确实需要任务间保护
 #define MEM_ALIGNMENT                   4
 
 /* 堆内存的大小，如果需要更大的堆内存，那么设置高一点 */
-#define MEM_SIZE                        (25*1024)
+/* 25KB -> 21KB：腾出 4KB 内部 RAM 给 FreeRTOS 堆（WiFi 任务栈）；
+ * 本机只跑 UDP NTP / ICMP，lwIP 动态堆需求很小，20KB 级足够 */
+#define MEM_SIZE                        (21*1024)
 
 /* MEMP_NUM_PBUF: 设置内存池的数量  */
 #define MEMP_NUM_PBUF                   15

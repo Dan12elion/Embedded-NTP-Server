@@ -16,10 +16,291 @@
 #include "rtc.h"
 #include "time_service.h"
 #include "gnss_port.h"
+#include "wifi_port.h"
+#include "uart_router.h"
 #include "lcd_ui.h"
 #include "freertos_demo.h"
 #include "app_config.h"
 #include "app_main.h"
+
+/* ===================== WiFi P0 可行性测试：USB UART 桥接固件 =====================
+ * TEST_WIFI_UART_BRIDGE=1 时，本固件不启动 FreeRTOS：
+ *   - USART1（CH340, COM8, 115200）↔ USART3（ATK MODULE, PB10/PB11, 115200）原始字节互转
+ *   - 驱动 PF6=模块 RST（低有效，上电低 100ms 再拉高）、PC0=IO_0 高（运行模式）
+ * 用途：PC 通过 USB UART 直接向 ATK-MW8266D 发 AT 命令（PC 扮演 MCU），
+ *       PC 的 WiFi 连模块 SoftAP 后收发 UDP，验证 ESP-AT 的 UDP 收包能力。
+ * 测完把本宏改回 0 重新编译，即恢复正式 NTP 固件。
+ * ============================================================================== */
+#ifndef TEST_WIFI_UART_BRIDGE
+#define TEST_WIFI_UART_BRIDGE 0        /* P0 已通过；需要复测桥接时改 1 */
+#endif
+
+#if TEST_WIFI_UART_BRIDGE
+static void test_wifi_bridge_gpio(void)
+{
+    GPIO_InitTypeDef gi;
+
+    __HAL_RCC_GPIOF_CLK_ENABLE();
+    __HAL_RCC_GPIOC_CLK_ENABLE();
+
+    memset(&gi, 0, sizeof(gi));
+    gi.Mode  = GPIO_MODE_OUTPUT_PP;
+    gi.Pull  = GPIO_PULLUP;
+    gi.Speed = GPIO_SPEED_FREQ_HIGH;
+
+    gi.Pin = GPIO_PIN_6;                /* PF6 -> 模块 RST（低有效） */
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_6, GPIO_PIN_SET);
+    HAL_GPIO_Init(GPIOF, &gi);
+
+    gi.Pin = GPIO_PIN_0;                /* PC0 -> 模块 IO_0（高=运行模式） */
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_0, GPIO_PIN_SET);
+    HAL_GPIO_Init(GPIOC, &gi);
+
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_6, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(GPIOC, GPIO_PIN_0, GPIO_PIN_SET);
+}
+
+static void br_putc(char c);
+static void br_puts(const char *s);
+static void br_putu(uint32_t v);
+static void br_puthex(uint8_t v);
+
+/* 释放复位后立刻以 74880 采样模块启动日志（ESP8266 boot log），验证 TX 是否接上 */
+static void test_wifi_reset_and_capture_bootlog(void)
+{
+    char win[200];
+    uint32_t got = 0U;
+    uint32_t start;
+
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_6, GPIO_PIN_RESET);   /* 拉低复位 */
+    delay_ms(150);
+    usart3_init(74880);
+    HAL_NVIC_DisableIRQ(USART3_IRQn);
+    __HAL_UART_DISABLE_IT(&g_uart3_handle, UART_IT_RXNE);
+    while ((USART3->SR & USART_SR_RXNE) != 0U) { (void)USART3->DR; }
+
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_6, GPIO_PIN_SET);     /* 释放复位 */
+    start = HAL_GetTick();
+    while (((HAL_GetTick() - start) < 1500U) && (got < (uint32_t)sizeof(win)))
+    {
+        if ((USART3->SR & USART_SR_RXNE) != 0U)
+        {
+            win[got++] = (char)(USART3->DR & 0xFFU);
+        }
+    }
+
+    br_puts("[BRIDGE] bootlog@74880 bytes=");
+    br_putu(got);
+    br_puts(":");
+    {
+        uint32_t k;
+        for (k = 0U; (k < got) && (k < 48U); k++)
+        {
+            br_putc(' ');
+            br_puthex((uint8_t)win[k]);
+        }
+        br_puts("\r\n[BRIDGE] bootlog ascii: ");
+        for (k = 0U; (k < got) && (k < 60U); k++)
+        {
+            char c = win[k];
+            br_putc(((c >= 32) && (c < 127)) ? c : '.');
+        }
+        br_puts("\r\n");
+    }
+}
+
+/* 释放复位后立刻以 74880 采样模块启动日志（ESP8266 boot log），验证 TX 是否接上 */
+static uint8_t s_bridge_started = 0U;
+static uint8_t s_module_ok = 0U;
+
+static void test_wifi_bridge_loop(void)
+{
+    USART_TypeDef *u1 = g_uart1_handle.Instance;
+    USART_TypeDef *u3 = g_uart3_handle.Instance;
+    uint32_t last_ready = HAL_GetTick();
+
+    HAL_NVIC_DisableIRQ(USART1_IRQn);
+    HAL_NVIC_DisableIRQ(USART3_IRQn);
+    __HAL_UART_DISABLE_IT(&g_uart1_handle, UART_IT_RXNE);
+    __HAL_UART_DISABLE_IT(&g_uart3_handle, UART_IT_RXNE);
+
+    while (1)
+    {
+        if (s_bridge_started == 0U)
+        {
+            if ((HAL_GetTick() - last_ready) >= 2000U)
+            {
+                last_ready = HAL_GetTick();
+                if (s_module_ok != 0U)
+                {
+                    br_puts("[BRIDGE] READY (module AT OK), waiting first host byte\r\n");
+                }
+                else
+                {
+                    br_puts("[BRIDGE] READY but module NO RESPONSE, waiting first host byte\r\n");
+                }
+            }
+        }
+
+        if ((u1->SR & USART_SR_RXNE) != 0U)
+        {
+            uint8_t b = (uint8_t)(u1->DR & 0xFFU);
+            s_bridge_started = 1U;
+            while ((u3->SR & USART_SR_TXE) == 0U) { }
+            u3->DR = b;
+        }
+        if ((u3->SR & USART_SR_RXNE) != 0U)
+        {
+            uint8_t b = (uint8_t)(u3->DR & 0xFFU);
+            while ((u1->SR & USART_SR_TXE) == 0U) { }
+            u1->DR = b;
+        }
+        if ((u1->SR & USART_SR_ORE) != 0U) { (void)u1->SR; (void)u1->DR; }
+        if ((u3->SR & USART_SR_ORE) != 0U) { (void)u3->SR; (void)u3->DR; }
+    }
+}
+
+static void br_putc(char c)
+{
+    while ((USART1->SR & USART_SR_TXE) == 0U) { }
+    USART1->DR = (uint8_t)c;
+}
+
+static void br_puts(const char *s)
+{
+    while (*s != '\0') { br_putc(*s++); }
+}
+
+static void br_putu(uint32_t v)
+{
+    char b[12];
+    int i = 0;
+    if (v == 0U) { br_putc('0'); return; }
+    while ((v > 0U) && (i < 11)) { b[i++] = (char)('0' + (v % 10U)); v /= 10U; }
+    while (i > 0) { br_putc(b[--i]); }
+}
+
+static void u3_send_byte(uint8_t b)
+{
+    while ((USART3->SR & USART_SR_TXE) == 0U) { }
+    USART3->DR = b;
+}
+
+static int u3_wait_text(const char *needle, uint32_t time_ms)
+{
+    char win[32];
+    uint32_t got = 0U;
+    uint32_t start = HAL_GetTick();
+
+    while ((HAL_GetTick() - start) < time_ms)
+    {
+        if ((USART3->SR & USART_SR_RXNE) != 0U)
+        {
+            char c = (char)(USART3->DR & 0xFFU);
+            if (got < (uint32_t)sizeof(win)) { win[got++] = c; }
+            else
+            {
+                memmove(win, win + 1, sizeof(win) - 1U);
+                win[sizeof(win) - 1U] = c;
+            }
+            win[got < (uint32_t)sizeof(win) ? got : sizeof(win) - 1U] = '\0';
+            if (strstr(win, needle) != 0) { return 1; }
+        }
+    }
+    return 0;
+}
+
+static void br_puthex(uint8_t v)
+{
+    static const char h[] = "0123456789ABCDEF";
+    br_putc(h[(v >> 4) & 0x0FU]);
+    br_putc(h[v & 0x0FU]);
+}
+
+static uint32_t test_wifi_probe_baud(void)
+{
+    static const uint32_t cand[] = { 115200U, 9600U, 74880U, 57600U, 38400U, 230400U };
+    uint32_t i;
+
+    for (i = 0U; i < (uint32_t)(sizeof(cand) / sizeof(cand[0])); i++)
+    {
+        char win[32];
+        uint32_t got = 0U;
+        uint32_t start;
+
+        usart3_init(cand[i]);
+        HAL_NVIC_DisableIRQ(USART3_IRQn);
+        __HAL_UART_DISABLE_IT(&g_uart3_handle, UART_IT_RXNE);
+        delay_ms(20);
+        while ((USART3->SR & USART_SR_RXNE) != 0U) { (void)USART3->DR; }   /* 清残留 */
+
+        u3_send_byte('A'); u3_send_byte('T'); u3_send_byte('\r'); u3_send_byte('\n');
+        start = HAL_GetTick();
+        while ((HAL_GetTick() - start) < 400U)
+        {
+            if ((USART3->SR & USART_SR_RXNE) != 0U)
+            {
+                char c = (char)(USART3->DR & 0xFFU);
+                if (got < (uint32_t)sizeof(win)) { win[got++] = c; }
+                else
+                {
+                    memmove(win, win + 1, sizeof(win) - 1U);
+                    win[sizeof(win) - 1U] = c;
+                }
+                win[got < (uint32_t)sizeof(win) ? got : sizeof(win) - 1U] = '\0';
+                if (strstr(win, "OK") != 0) { return cand[i]; }
+            }
+        }
+        if (got != 0U)
+        {
+            uint32_t k;
+            br_puts("[BRIDGE] baud ");
+            br_putu(cand[i]);
+            br_puts(" rx bytes:");
+            for (k = 0U; (k < got) && (k < 24U); k++) { br_putc(' '); br_puthex((uint8_t)win[k]); }
+            br_puts("\r\n");
+        }
+    }
+    return 0U;
+}
+
+static void test_wifi_bridge_run(void)
+{
+    uint32_t baud;
+
+    HAL_Init();
+    sys_stm32_clock_init(336, 8, 2, 7);
+    delay_init(168);
+    usart1_init(115200);
+    usart3_init(115200);                /* 模块 AT 默认波特率 */
+    test_wifi_bridge_gpio();
+
+    br_puts("\r\n[BRIDGE] firmware alive; USART1=115200 <-> USART3; RST/IO_0 driven\r\n");
+    br_puts("[BRIDGE] capturing module boot log ...\r\n");
+    test_wifi_reset_and_capture_bootlog();
+    delay_ms(300);
+    br_puts("[BRIDGE] probing module AT baud ...\r\n");
+    baud = test_wifi_probe_baud();
+    if (baud == 0U)
+    {
+        br_puts("[BRIDGE] module: NO RESPONSE on 115200/9600/74880/57600/38400/230400\r\n");
+        br_puts("[BRIDGE] check: ATK MODULE inserted? P2 jumpers PB10<->GBC_RX, PB11<->GBC_TX?\r\n");
+        br_puts("[BRIDGE] falling back to 115200, continue bridging\r\n");
+        usart3_init(115200);
+        HAL_NVIC_DisableIRQ(USART3_IRQn);
+        __HAL_UART_DISABLE_IT(&g_uart3_handle, UART_IT_RXNE);
+    }
+    else
+    {
+        s_module_ok = 1U;
+        br_puts("[BRIDGE] module OK at ");
+        br_putu(baud);
+        br_puts(" baud\r\n");
+    }
+    br_puts("[BRIDGE] forwarding READY\r\n");
+    test_wifi_bridge_loop();
+}
+#endif
 
 
 #if DIAG_BOOT
@@ -206,11 +487,13 @@ static void services_init(void)
 
 static void drivers_init(void)
 {
-    gnss_port_init(APP_GNSS_BAUD);      /* GNSS 串口（端口层）：模块实测波特率 38400 */
+    uart_router_init();                 /* 阶段6：GNSS/AT 端口角色默认绑定 + 硬件初始化 */
+    gnss_port_init(APP_GNSS_BAUD);      /* 兼容接口：端口由 uart_router 承载 */
+    wifi_port_init(APP_WIFI_BAUD);      /* 仅 PF6/PC0 控制脚；AT 串口走 uart_router */
     led_init();                         /* 初始化LED */
 
 #if DIAG_BOOT
-    diag_puts("[BOOT] step7: USART3/LED OK\r\n");
+    diag_puts("[BOOT] step7: UART router/USART3/USART6/LED OK\r\n");
     diag_blink(7);                      /* 7 闪 */
 #endif
 
@@ -239,6 +522,9 @@ static void drivers_init(void)
 
 int main(void)
 {
+#if TEST_WIFI_UART_BRIDGE
+    test_wifi_bridge_run();             /* WiFi P0 桥接测试固件：不启动 FreeRTOS */
+#else
     board_init();
     services_init();
     drivers_init();
@@ -248,4 +534,5 @@ int main(void)
     while (1)                           /* 正常不会到这里：走到这里说明调度器启动失败 */
     {
     }
+#endif
 }

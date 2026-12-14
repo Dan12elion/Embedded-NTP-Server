@@ -38,7 +38,7 @@
 
 #define WDG_TASK_PRIO               1
 #define WDG_STK_SIZE                128
-#define APP_WDG_TIMEOUT_MS          2000    /* 独立看门狗超时时间(ms) */
+#define APP_WDG_TIMEOUT_MS          2000     /* 独立看门狗超时时间(ms) */
 
 /* 显示消息队列：项数 x 单项字节数 */
 #define DISPLAYMSG_Q_NUM            20
@@ -80,5 +80,42 @@
 #define APP_NTP_ROOT_DELAY_MS       1U      /* 链路时延估计(ms) */
 #define APP_NTP_ROOT_DISP_MS        2U      /* 累计误差估计(ms) */
 #define APP_NTP_ROLLOVER_UNIX       2085978496UL    /* 2036-02-07 07:28:16 UTC（NTP Era 1 起点） */
+
+/* ============================== WiFi / ATK-MW8266D ============================== */
+/* ATK MODULE 座（USART3 PB10/PB11）上的 ESP8266 AT 固件：
+ * - SoftAP 供手机/PC 直连，UDP 123 作为第二条授时通道（ESP-AT UDP mode 2 远端可变）；
+ * - CIPSTART 需要一个占位远端 IP，首个来包会把远端更新为真实客户端。 */
+#define APP_WIFI_BAUD               115200
+#define APP_WIFI_AP_SSID            "GNSS_NTP"
+#define APP_WIFI_AP_PWD             "12345678"
+#define APP_WIFI_UDP_PORT           123
+#define APP_WIFI_UDP_PEER_PLACEHOLDER   "192.168.4.255"   /* 占位远端，待 P3 实测确认 */
+#define APP_WIFI_RETRY_MS           5000    /* AT 初始化失败后的重试间隔 */
+#define APP_WIFI_POLL_MS            10      /* +IPD 轮询周期(ms) */
+#define APP_WIFI_STATUS_PERIOD_MS   5000    /* SoftAP 客户端数/状态刷新周期(ms) */
+
+#define WIFI_TASK_PRIO              10
+#define WIFI_TASK_STK_SIZE          512
+
+/* ====================== UART 角色自动识别（架构优化 阶段 6） ======================
+ * 目标：GNSS / WiFi-AT 模块插在 USART3(PB10/PB11) 或 USART6(PC6/PC7) 任意一口，
+ *       上电后由 App/uart_router.c 自动探测角色，业务层只按"角色"收发。
+ * 注意：APP_UART_DEFAULT_* 使用 usart.h 中的端口宏（UART_PORT_3/6），
+ *       这些宏在 uart_router.c 内展开，app_config.h 不必包含 usart.h。
+ */
+#define APP_UART_AUTODETECT             1       /* 1=自动识别；0=静态绑定（与旧版一致） */
+#define APP_UART_DEFAULT_GNSS_PORT      UART_PORT_6   /* 静态回退/缺省：GNSS 在 USART6 */
+#define APP_UART_DEFAULT_AT_PORT        UART_PORT_3   /* 静态回退/缺省：AT 在 USART3 */
+#define APP_UART_GNSS_PROBE_MS          1500U   /* 全量探测：每个口被动听 NMEA 的时长(ms) */
+#define APP_UART_AT_PROBE_MS            400U    /* 全量探测：每口发 AT 等 OK 的时长(ms) */
+#define APP_UART_FAST_VERIFY_MS         1200U   /* 缓存命中后的快速校验时长(ms)，需覆盖 1Hz NMEA */
+
+#define UART_ROUTER_TASK_PRIO           8       /* 低于 parser/wifi，高于 start */
+#define UART_ROUTER_STK_SIZE            512
+
+/* 阶段 7：日志控制台口自动选择
+ * 没有模块在位的 UART 口会被同时作为日志控制台，统一按 APP_LOG_BAUD 输出（方便任何
+ * USB-TTL 用同一个波特率就能看到日志）；USART1 调试口固定 115200。 */
+#define APP_LOG_BAUD                    115200U
 
 #endif /* __APP_CONFIG_H */

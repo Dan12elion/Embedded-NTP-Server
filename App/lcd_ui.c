@@ -50,6 +50,7 @@
 static SemaphoreHandle_t s_ui_mutex = NULL;
 static uint8_t s_main_ui_active = 0;       /* 0=启动屏，1=主界面 */
 static char s_ntp_client[40] = {0};
+static char s_wifi_line[44] = {0};
 static char s_rx_line[72] = {0};
 
 /* ---------------- 内部工具 ---------------- */
@@ -297,9 +298,10 @@ void lcd_ui_init(void)
     ui_text(UI_M + 10, 592, 72, 18, 16, "HOLDOVER", UI_LABEL, UI_BG);
     ui_value(UI_M + 92, 590, 140, 18, 16, "0 s", UI_TEXT);
 
-    /* 卡片 4：NTP 客户端 */
+    /* 卡片 4：NTP 客户端（以太网）+ WiFi 授时通道状态 */
     ui_card(UI_C4_TOP, UI_C4_BOT, "NTP CLIENT");
-    ui_value(UI_M + 10, 692, UI_RW - UI_M - 20, 18, 16, "waiting...", UI_TEXT);
+    ui_value(UI_M + 10, 686, UI_RW - UI_M - 20, 18, 16, "waiting...", UI_TEXT);
+    ui_value(UI_M + 10, 714, UI_RW - UI_M - 20, 18, 16, "WIFI --", UI_TEXT);
 
     /* 页脚：RX 单行 + 品牌 */
     ui_text(UI_M, 752, 20, 14, 12, "RX", UI_LABEL, UI_BG);
@@ -425,9 +427,11 @@ void lcd_ui_update(void)
     sprintf(buf, "%u s", (unsigned int)snap.holdover_s);
     ui_value(UI_M + 92, 590, 140, 18, 16, buf, UI_TEXT);
 
-    /* -------- NTP 客户端 -------- */
-    ui_value(UI_M + 10, 692, UI_RW - UI_M - 20, 18, 16,
+    /* -------- NTP 客户端 / WiFi 通道 -------- */
+    ui_value(UI_M + 10, 686, UI_RW - UI_M - 20, 18, 16,
              (s_ntp_client[0] != '\0') ? s_ntp_client : "waiting...", UI_TEXT);
+    ui_value(UI_M + 10, 714, UI_RW - UI_M - 20, 18, 16,
+             (s_wifi_line[0] != '\0') ? s_wifi_line : "WIFI --", UI_TEXT);
 
     ui_unlock();
 }
@@ -456,7 +460,21 @@ void lcd_ui_set_ntp_client(const char *text)
     ui_lock();
     strncpy(s_ntp_client, text, sizeof(s_ntp_client) - 1);
     s_ntp_client[sizeof(s_ntp_client) - 1] = '\0';
-    ui_value(UI_M + 10, 692, UI_RW - UI_M - 20, 18, 16, s_ntp_client, UI_TEXT);
+    ui_value(UI_M + 10, 686, UI_RW - UI_M - 20, 18, 16, s_ntp_client, UI_TEXT);
+    ui_unlock();
+}
+
+void lcd_ui_set_wifi_status(const char *text)
+{
+    if (text == NULL)
+    {
+        return;
+    }
+
+    ui_lock();
+    strncpy(s_wifi_line, text, sizeof(s_wifi_line) - 1);
+    s_wifi_line[sizeof(s_wifi_line) - 1] = '\0';
+    ui_value(UI_M + 10, 714, UI_RW - UI_M - 20, 18, 16, s_wifi_line, UI_TEXT);
     ui_unlock();
 }
 

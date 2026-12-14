@@ -129,6 +129,7 @@ uint8_t lwip_comm_init(void)
 #if DIAG_BOOT
     log_printf("[BOOT] ethernet_init OK\r\n");
 #endif
+    log_printf("[ETH] autoneg ok, speed=%uM, duplex=%s\r\n", (g_eth_handler.Init.Speed == ETH_SPEED_100M) ? 100U : 10U, (g_eth_handler.Init.DuplexMode == ETH_MODE_FULLDUPLEX) ? "full" : "half");
 
 #if LWIP_DHCP                                   /* 使用动态IP */
     ip_addr_set_zero_ip4(&ipaddr);              /* 对IP地址、子网掩码及网关清零 */

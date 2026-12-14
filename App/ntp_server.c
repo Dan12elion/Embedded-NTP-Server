@@ -3,7 +3,8 @@
  * @file        ntp_server.c
  * @brief       NTP 服务（App 层）：UDP 123 应答 RFC 5905 短格式报文
  * @note        1) 秒/亚秒/LI/stratum/refid/dispersion 全部取自 time_service 一致性快照
- *               2) 客户端地址串与非 NTP 数据通过回调交给 UI/显示层（本模块不直接操作 LCD）
+ *               2) 报文构造为纯函数 ntp_build_reply()，以太网与 WiFi 两条通道共用
+ *               3) 客户端地址串与非 NTP 数据通过回调交给 UI/显示层（本模块不直接操作 LCD）
  ****************************************************************************************************
  */
 
@@ -44,6 +45,75 @@ static uint8_t s_ntp_recvbuf[LWIP_DEMO_RX_BUFSIZE];   /* 接收缓冲区 */
 static ntp_client_cb_t s_client_cb = 0;       /* NTP 客户端信息回调 */
 static ntp_rx_cb_t     s_rx_cb     = 0;       /* 非 NTP 数据回调 */
 
+int ntp_is_request(const uint8_t *data, int len)
+{
+    return ((len == APP_NTP_PACKET_SIZE) && ((data[0] & 0x07U) == 0x03U)) ? 1 : 0;
+}
+
+void ntp_build_reply(const uint8_t req[APP_NTP_PACKET_SIZE],
+                     const ts_snapshot_t *ts_rx,
+                     const ts_snapshot_t *ts_tx,
+                     uint8_t out[APP_NTP_PACKET_SIZE])
+{
+    uint32_t root_delay, root_disp, zero_frac = 0;
+    uint32_t t_ref, t_rx, f_rx, t_tx, f_tx;
+
+    memset(out, 0, APP_NTP_PACKET_SIZE);
+
+    /* LI/VN/Mode：LI 来自时间服务（未同步时=3），保留客户端版本号，Mode=4(server) */
+    out[0] = (uint8_t)((req[0] & 0x38U) | ((ts_rx->li & 0x03U) << 6) | 0x04U);
+    out[1] = (uint8_t)ts_rx->stratum;   /* SYNCED=1；HOLDOVER 2~4；未同步=16 */
+    out[2] = 5;                         /* Poll 32s */
+    out[3] = 0xFA;                      /* Precision 2^-6 ≈ 15.6ms */
+
+    /* rootDelay / rootDispersion：16.16 定点(单位:秒)，dispersion 由时间服务给出 */
+    root_delay = htonl(NTP_MS_TO_SHORT(APP_NTP_ROOT_DELAY_MS));
+    root_disp  = htonl(NTP_MS_TO_SHORT(ts_rx->disp_ms));
+    memcpy(&out[4], &root_delay, 4);
+    memcpy(&out[8], &root_disp, 4);
+
+    /* Reference ID：GPS（锁定）/ RTC（守时）/ INIT（未同步） */
+    memcpy(&out[12], ts_rx->refid, 4);
+
+    /* Reference Timestamp：最近一次 PPS 同步的秒值，小数恒 0（P2-5） */
+    t_ref = htonl(ts_rx->ref_sec);
+    memcpy(&out[16], &t_ref, 4);
+    memcpy(&out[20], &zero_frac, 4);
+
+    /* Origin Timestamp：回填请求的 Transmit Timestamp（偏移 40~47） */
+    memcpy(&out[24], &req[40], 8);
+
+    /* Receive Timestamp：收包时刻快照 */
+    t_rx = htonl(ts_rx->sec);
+    f_rx = htonl(ts_rx->frac);
+    memcpy(&out[32], &t_rx, 4);
+    memcpy(&out[36], &f_rx, 4);
+
+    /* Transmit Timestamp：发包前快照 */
+    t_tx = htonl(ts_tx->sec);
+    f_tx = htonl(ts_tx->frac);
+    memcpy(&out[40], &t_tx, 4);
+    memcpy(&out[44], &f_tx, 4);
+}
+
+void ntp_check_era1(const ts_snapshot_t *ts)
+{
+    uint32_t unix_sec;
+
+    if ((s_ntp_era1_noted != 0U) || (ts == 0))
+    {
+        return;
+    }
+
+    /* ts->sec 是 NTP 纪元秒（unix + 2208988800），比较前先减去偏移 */
+    unix_sec = ts->sec - TS_NTP_DELTA;
+    if (unix_sec >= APP_NTP_ROLLOVER_UNIX)
+    {
+        s_ntp_era1_noted = 1U;
+        log_printf("[NTP] 32-bit seconds crossed the 2036 rollover, now serving NTP Era 1 (RFC 5905 wrap-around)\r\n");
+    }
+}
+
 /**
  * @brief       注册客户端信息回调（用于 UI 显示）
  * @param       cb : 回调，参数为 "NTP client IP:x.x.x.x : port"
@@ -81,8 +151,10 @@ void ntp_server_run(void)
     local_info.sin_port        = htons(APP_NTP_PORT);      /* 端口 123 */
     local_info.sin_addr.s_addr = htons(INADDR_ANY);        /* 任意本地地址 */
 
+    log_printf("[NTP] server task start\r\n");
     sock_fd = socket(AF_INET, SOCK_DGRAM, 0);              /* UDP socket */
-    bind(sock_fd, (struct sockaddr *)&local_info, sizeof(struct sockaddr_in));
+    log_printf("[NTP] socket=%d, bind ret=%d\r\n", (int)sock_fd,
+               (int)bind(sock_fd, (struct sockaddr *)&local_info, sizeof(struct sockaddr_in)));
 
     while (1)
     {
@@ -95,65 +167,20 @@ void ntp_server_run(void)
         recv_len = recvfrom(sock_fd, (void *)s_ntp_recvbuf, sizeof(s_ntp_recvbuf), 0,
                             (struct sockaddr *)&client_addr, &client_len);
 
-        /* 判断是否为 NTP 客户端请求（48 字节且 mode=3） */
-        if ((recv_len == APP_NTP_PACKET_SIZE) && ((s_ntp_recvbuf[0] & 0x07) == 0x03))
+        if (ntp_is_request(s_ntp_recvbuf, recv_len))
         {
             ts_snapshot_t ts_rx, ts_tx;
-            uint8_t  ntp_response[APP_NTP_PACKET_SIZE] = {0};
-            uint32_t root_delay, root_disp, zero_frac = 0;
-            uint32_t t_ref, t_rx, f_rx, t_tx, f_tx;
+            uint8_t ntp_response[APP_NTP_PACKET_SIZE];
 
             /* 一致性快照（#11）：秒/亚秒/LI/stratum/refid/dispersion 同批取出 */
             ts_get_snapshot(&ts_rx);
+            ntp_check_era1(&ts_rx);
 
-            /* 32 位秒回绕提示（P2-10）
-             * 注意：ts_snapshot_t.sec 是 NTP 纪元秒（unix + 2208988800），
-             * 而 APP_NTP_ROLLOVER_UNIX 是 unix 纪元起点，比较前必须先减去偏移，
-             * 否则 2026 年就会被判成“已跨 2036 回绕”。 */
-            {
-                uint32_t unix_sec = ts_rx.sec - TS_NTP_DELTA;
-                if ((s_ntp_era1_noted == 0) && (unix_sec >= APP_NTP_ROLLOVER_UNIX))
-                {
-                    s_ntp_era1_noted = 1;
-                    log_printf("[NTP] 32-bit seconds crossed the 2036 rollover, now serving NTP Era 1 (RFC 5905 wrap-around)\r\n");
-                }
-            }
-
-            /* LI/VN/Mode：LI 来自时间服务（未同步时=3），保留客户端版本号 */
-            ntp_response[0] = (uint8_t)((s_ntp_recvbuf[0] & 0x38) | ((ts_rx.li & 0x03) << 6) | 0x04);
-            ntp_response[1] = (uint8_t)ts_rx.stratum;  /* SYNCED=1；HOLDOVER 2~4；未同步=16 */
-            ntp_response[2] = 5;                       /* Poll 32s */
-            ntp_response[3] = 0xFA;                    /* Precision 2^-6 ≈ 15.6ms */
-
-            /* rootDelay / rootDispersion：16.16 定点(单位:秒)，dispersion 由时间服务给出 */
-            root_delay = htonl(NTP_MS_TO_SHORT(APP_NTP_ROOT_DELAY_MS));
-            root_disp  = htonl(NTP_MS_TO_SHORT(ts_rx.disp_ms));
-            memcpy(&ntp_response[4], &root_delay, 4);
-            memcpy(&ntp_response[8], &root_disp, 4);
-
-            /* Reference ID：GPS（锁定）/ RTC（守时）/ INIT（未同步） */
-            memcpy(&ntp_response[12], ts_rx.refid, 4);
-
-            /* Reference Timestamp：最近一次 PPS 同步的秒值，小数恒 0（P2-5） */
-            t_ref = htonl(ts_rx.ref_sec);
-            memcpy(&ntp_response[16], &t_ref, 4);
-            memcpy(&ntp_response[20], &zero_frac, 4);
-
-            /* Origin Timestamp：回填请求的 Transmit Timestamp（偏移 40~47） */
-            memcpy(&ntp_response[24], &s_ntp_recvbuf[40], 8);
-
-            /* Receive Timestamp：收包时刻 */
-            t_rx = htonl(ts_rx.sec);
-            f_rx = htonl(ts_rx.frac);
-            memcpy(&ntp_response[32], &t_rx, 4);
-            memcpy(&ntp_response[36], &f_rx, 4);
-
-            /* Transmit Timestamp：发包前再取一次快照 */
+            /* 发包前再取一次快照作为 Transmit Timestamp */
             ts_get_snapshot(&ts_tx);
-            t_tx = htonl(ts_tx.sec);
-            f_tx = htonl(ts_tx.frac);
-            memcpy(&ntp_response[40], &t_tx, 4);
-            memcpy(&ntp_response[44], &f_tx, 4);
+
+            /* 报文构造：与 WiFi 通道共用同一纯函数 */
+            ntp_build_reply(s_ntp_recvbuf, &ts_rx, &ts_tx, ntp_response);
 
             /* send NTP */
             sendto(sock_fd, ntp_response, APP_NTP_PACKET_SIZE, 0,
