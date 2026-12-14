@@ -13,7 +13,9 @@
 /* ================================ 任务配置 ================================ */
 /* 任务优先级与栈大小（单位：字），集中维护便于统一评估 RAM 预算 */
 #define START_TASK_PRIO             5
-#define START_STK_SIZE              128
+/* start_task 在启动链上深调用：lwip_comm_init → LCD 启动屏 → 超时降级分支。
+ * 128 字实测会触发 stack overflow hook（2026-12-14 上板），故放大到 256 字（1 KB）。 */
+#define START_STK_SIZE              256
 
 #define LED1_TASK_PRIO              10
 #define LED1_STK_SIZE               128

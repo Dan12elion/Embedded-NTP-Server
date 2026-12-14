@@ -168,7 +168,7 @@ WiFi 侧验证：手机连 `GNSS_NTP`（密码 `12345678`）后应拿到 `192.16
 
 | 项目 | 状态 | 说明 |
 | --- | --- | --- |
-| 源码编译 | ✅ 通过 | Rebuild **0 Error / 0 Warning**，96 个文件；2026-12-14 15:17 Top16 收尾版 Code=126,172 RO=14,080 RW=736 ZI=736,416，hex 394,854 B；内存预算脚本 PASS |
+| 源码编译 | ✅ 通过 | Rebuild **0 Error / 0 Warning**，96 个文件；2026-12-14 15:23 Top16 收尾版 Code=126,176 RO=14,080 RW=736 ZI=736,416，hex 394,862 B；内存预算脚本 PASS |
 | 架构分层 | ✅ 已完成 | 阶段 1~7：`App/` 层（app_main/app_config/time_service/gnss_service/ntp_server/lcd_ui/uart_router/wifi_at/wifi_service），BSP 只留硬件、`main.c` 四段式初始化；阶段 6/7 新增 UART 角色自动识别与日志自动选口；详见交接文档 §13.12/§13.13 |
 | 链接 | ✅ 通过 | `L6971E`（IRAM2/CCM scatter）已修复，`axf/hex/map` 正常生成 |
 | 烧录 | ✅ 通过 | ST-Link/V2 驱动已安装（`pnputil` 安装 `oem49.inf`），Keil 下载成功 |
