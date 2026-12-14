@@ -40,6 +40,13 @@
 #define WDG_STK_SIZE                128
 #define APP_WDG_TIMEOUT_MS          2000     /* 独立看门狗超时时间(ms) */
 
+/* 启动阶段超时（Top16 #13）：任何一步失败都不允许永久卡死。
+ * 超时后进入「网络故障」降级：继续创建其余任务、LCD/看门狗正常工作，
+ * 只是以太网 NTP 不可用（WiFi/GNSS/LCD 不受影响）。 */
+#define APP_NET_INIT_TIMEOUT_MS     30000    /* lwip_comm_init 总重试上限 */
+#define APP_PHY_WAIT_TIMEOUT_MS     5000     /* MCU-PHY 通信等待上限 */
+#define APP_DHCP_WAIT_TIMEOUT_MS    30000    /* DHCP 等待上限（LWIP_DHCP=1 时生效） */
+
 /* 显示消息队列：项数 x 单项字节数 */
 #define DISPLAYMSG_Q_NUM            20
 #define DISPLAY_MSG_LEN             200

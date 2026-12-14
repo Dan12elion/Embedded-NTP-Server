@@ -116,6 +116,8 @@ void freertos_demo(void)
 void start_task(void *pvParameters)
 {
     uint8_t lwip_rc;
+    uint8_t net_ok = 1;
+    uint32_t wait_start;
 
     pvParameters = pvParameters;
     
@@ -138,6 +140,7 @@ void start_task(void *pvParameters)
 #endif
     lcd_ui_boot_step(30, "Network: init lwIP stack...");
     
+    wait_start = HAL_GetTick();
     while ((lwip_rc = lwip_comm_init()) != 0)
     {
         lcd_ui_boot_status("Network: lwIP init failed, retrying...", RED);
@@ -147,6 +150,12 @@ void start_task(void *pvParameters)
         delay_ms(500);
         LED1_TOGGLE();
         iwdg_feed();                    /* 若看门狗已启动(上一次运行残留)，等待期间也要喂狗 */
+
+        if ((HAL_GetTick() - wait_start) >= APP_NET_INIT_TIMEOUT_MS)
+        {
+            net_ok = 0;
+            break;
+        }
     }
     
 #if DIAG_BOOT
@@ -154,30 +163,58 @@ void start_task(void *pvParameters)
 #endif
     lcd_ui_boot_step(55, "Network: waiting PHY link...");
 
-    while (!ethernet_read_phy(PHY_SR))  /* 检查MCU与PHY芯片是否通信成功 */
+    wait_start = HAL_GetTick();
+    while (net_ok && !ethernet_read_phy(PHY_SR))  /* 检查MCU与PHY芯片是否通信成功 */
     {
         log_printf("MCU-PHY communication failed, check wiring or source code!\r\n");
         lcd_ui_boot_status("Network: waiting PHY link...", YELLOW);
         iwdg_feed();
+
+        if ((HAL_GetTick() - wait_start) >= APP_PHY_WAIT_TIMEOUT_MS)
+        {
+            net_ok = 0;
+            break;
+        }
+        delay_ms(100);
     }
     
 #if DIAG_BOOT
     log_printf("[BOOT] PHY ok\r\n");
 #endif
 #if LWIP_DHCP
-    lcd_ui_boot_step(70, "Network: DHCP...");
+    if (net_ok)
+    {
+        lcd_ui_boot_step(70, "Network: DHCP...");
+    }
 
-    while ((g_lwipdev.dhcpstatus != 2)&&(g_lwipdev.dhcpstatus != 0XFF))  /* 等待DHCP获取成功/超时溢出 */
+    wait_start = HAL_GetTick();
+    while (net_ok && (g_lwipdev.dhcpstatus != 2) && (g_lwipdev.dhcpstatus != 0XFF))  /* 等待DHCP获取成功/超时溢出 */
     {
         iwdg_feed();
         lcd_ui_boot_status("Network: waiting DHCP address...", YELLOW);
         vTaskDelay(5);
+
+        if ((HAL_GetTick() - wait_start) >= APP_DHCP_WAIT_TIMEOUT_MS)
+        {
+            net_ok = 0;
+            break;
+        }
     }
 #else   /* 静态 IP：地址已在 lwip_comm_init() 中配置完成，无需等待 */
-    lcd_ui_boot_step(70, "Network: static IP ready");
-    log_printf("Static IP address:...............%d.%d.%d.%d\r\n",
-               g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
+    if (net_ok)
+    {
+        lcd_ui_boot_step(70, "Network: static IP ready");
+        log_printf("Static IP address:...............%d.%d.%d.%d\r\n",
+                   g_lwipdev.ip[0], g_lwipdev.ip[1], g_lwipdev.ip[2], g_lwipdev.ip[3]);
+    }
 #endif
+
+    if (net_ok == 0U)
+    {
+        /* Top16 #13：网络起不来时不再死等，降级继续（LCD/GNSS/WiFi/看门狗仍工作） */
+        log_printf("[FATAL] network init timeout, continue without Ethernet NTP\r\n");
+        lcd_ui_boot_status("NET FAULT: no Ethernet NTP", RED);
+    }
 
 
     
@@ -216,13 +253,16 @@ void start_task(void *pvParameters)
                 (UBaseType_t    )SEC_PLUS_TODO_TASK_PRIO,
                 (TaskHandle_t*  )&SEC_PLUS_TODOTask_Handler);
 	
-    /* 创建lwIP任务 */
-    xTaskCreate((TaskFunction_t )lwip_demo_task,
-                (const char*    )"lwip_demo_task",
-                (uint16_t       )LWIP_DMEO_STK_SIZE, 
-                (void*          )NULL,
-                (UBaseType_t    )LWIP_DMEO_TASK_PRIO,
-                (TaskHandle_t*  )&LWIP_Task_Handler);
+    /* 创建lwIP任务：网络初始化超时（#13）时跳过，避免 NTP 服务在无网络时反复失败 */
+    if (net_ok != 0U)
+    {
+        xTaskCreate((TaskFunction_t )lwip_demo_task,
+                    (const char*    )"lwip_demo_task",
+                    (uint16_t       )LWIP_DMEO_STK_SIZE,
+                    (void*          )NULL,
+                    (UBaseType_t    )LWIP_DMEO_TASK_PRIO,
+                    (TaskHandle_t*  )&LWIP_Task_Handler);
+    }
 
 	/* WiFi 授时任务：ESP-AT SoftAP + UDP 123（第二条授时通道） */
     xTaskCreate((TaskFunction_t )wifi_service_task,

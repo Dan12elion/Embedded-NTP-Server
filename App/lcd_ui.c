@@ -47,8 +47,12 @@
 #define UI_C4_TOP       662
 #define UI_C4_BOT       742
 
+/* LCD 所有权约定（Top16 #10）：
+ * - 所有 LCD 写操作都集中在 lcd_ui.c，通过 s_ui_mutex 串行化；
+ * - 调度器启动后不允许其他模块直接调用 lcd_*（唯一例外是 main.c 在调度器前调用 lcd_init）；
+ * - 互斥量在 boot_init/init 中按需创建，重复调用不会重建。 */
 static SemaphoreHandle_t s_ui_mutex = NULL;
-static uint8_t s_main_ui_active = 0;       /* 0=启动屏，1=主界面 */
+static volatile uint8_t s_main_ui_active = 0;   /* 0=启动屏，1=主界面（跨任务读） */
 static char s_ntp_client[40] = {0};
 static char s_wifi_line[44] = {0};
 static char s_rx_line[72] = {0};
@@ -67,6 +71,15 @@ static void ui_unlock(void)
     if (s_ui_mutex != NULL)
     {
         xSemaphoreGive(s_ui_mutex);
+    }
+}
+
+/* 只创建一次互斥量；启动前/启动后都可以安全调用 */
+static void ui_ensure_mutex(void)
+{
+    if (s_ui_mutex == NULL)
+    {
+        s_ui_mutex = xSemaphoreCreateMutex();
     }
 }
 
@@ -188,10 +201,7 @@ static void ui_boot_frame(void)
 
 void lcd_ui_boot_init(void)
 {
-    if (s_ui_mutex == NULL)
-    {
-        s_ui_mutex = xSemaphoreCreateMutex();
-    }
+    ui_ensure_mutex();
 
     ui_lock();
     s_main_ui_active = 0;
@@ -246,10 +256,7 @@ void lcd_ui_init(void)
 {
     char buf[48];
 
-    if (s_ui_mutex == NULL)
-    {
-        s_ui_mutex = xSemaphoreCreateMutex();
-    }
+    ui_ensure_mutex();
 
     ui_lock();
 
@@ -492,8 +499,15 @@ void lcd_ui_set_net_status(const char *text, uint16_t color)
 
 void lcd_ui_net_refresh(uint8_t mode)
 {
+    uint8_t active;
+
     (void)mode;
-    if (s_main_ui_active != 0U)
+
+    ui_lock();
+    active = s_main_ui_active;
+    ui_unlock();
+
+    if (active != 0U)
     {
         lcd_ui_update();
     }

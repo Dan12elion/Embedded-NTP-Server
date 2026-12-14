@@ -59,12 +59,15 @@ typedef struct
     uint32_t timeStamp_ref;
 } time_struct;
 
-extern time_struct g_time;
+/* g_time 由 RTC 1Hz 中断写 timeStamp、由任务写日期/时间字段，属于跨上下文共享数据：
+ * - 本对象整体 volatile，保证编译器每次都从内存读取；
+ * - 需要「秒 + 亚秒」一致性快照时，仍必须用 taskENTER_CRITICAL() 包住（见 time_service.c 的 ts_get_snapshot）。 */
+extern volatile time_struct g_time;
 extern volatile uint32_t g_gnss_unix_sec;      /* 最近一帧 GNSS Unix 秒(UTC) */
 extern volatile uint8_t  g_timebase_from_gnss; /* 时基来源：1=GNSS 建立，0=RTC 驱动 */
 extern RMCdata Save_Data;
 extern uint8_t rcv_time_flag;
-extern int sec_plus_flg;
+extern volatile int sec_plus_flg;              /* RTC 1Hz ISR 置 1，sec_plus 任务清 0 */
 
 int isGNRMCValid(const char *message);
 void clear_struct(void);

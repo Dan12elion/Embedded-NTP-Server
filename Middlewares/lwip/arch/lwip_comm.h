@@ -53,12 +53,12 @@ typedef struct
     uint8_t ip[4];                  /* 本机IP地址 */
     uint8_t netmask[4];             /* 子网掩码 */
     uint8_t gateway[4];             /* 默认网关的IP地址 */
-    uint8_t dhcpstatus;             /* dhcp状态 */
+    volatile uint8_t dhcpstatus;    /* dhcp状态：lwIP 线程/链路线程写，任务轮询读 */
                                         /* 0, 未获取DHCP地址;*/
                                         /* 1, 进入DHCP获取状态*/
                                         /* 2, 成功获取DHCP地址*/
                                         /* 0XFF,获取失败 */
-    uint8_t link_status;                                /* 连接状态 */
+    volatile uint8_t link_status;                       /* 连接状态：链路线程写，任务/UI 读 */
     display_fn lwip_display_fn;                         /* 显示函数指针 */
 }__lwip_dev;
 
@@ -68,7 +68,6 @@ void    lwip_comm_default_ip_set(__lwip_dev *lwipx);    /* lwip 默认IP设置 *
 uint8_t lwip_comm_init(void);                           /* LWIP初始化(LWIP启动的时候使用) */
 
 #endif
-
 
 
 

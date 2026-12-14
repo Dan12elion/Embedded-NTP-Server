@@ -16,7 +16,7 @@ GPIO_InitTypeDef GPIO_InitStruct = {0};
 static volatile uint32_t s_pps_last_ms = 0;     /* 最近一次 PPS 的时刻(HAL_GetTick, ms) */
 static volatile uint8_t  s_pps_seen    = 0;     /* 是否收到过 PPS */
 static volatile uint32_t s_pps_ssr     = 0;     /* PPS 时刻的 RTC SubSeconds（ISR 直接读寄存器） */
-static TaskHandle_t      s_pps_task    = NULL;  /* PPS 校准任务句柄（#6：HAL 调用移到任务里） */
+static TaskHandle_t volatile s_pps_task = NULL; /* PPS 校准任务句柄：任务写、ISR 读，需 volatile */
 
 /**
  * @brief       PPS 中断里调用：记录最近一次秒脉冲时刻

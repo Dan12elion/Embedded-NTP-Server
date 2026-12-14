@@ -9,11 +9,11 @@
 char timestamp[21];
 int UTC_time;
 RMCdata Save_Data;
-time_struct g_time;          /* current UTC time: set by GNSS parse, incremented by RTC 1Hz IRQ */
+volatile time_struct g_time;  /* 跨上下文共享：RTC 1Hz ISR 递增 timeStamp，任务写日期字段（见 gnss_service.h） */
 volatile uint32_t g_gnss_unix_sec = 0;        /* 最近一帧解析出的 GNSS Unix 秒(UTC)，#11 阶段 B */
 volatile uint8_t  g_timebase_from_gnss = 1;   /* 1=首帧前用 GNSS 建立时基；锁定后时基由 RTC 1Hz 驱动 */
 uint8_t rcv_time_flag;
-int sec_plus_flg = 0;
+volatile int sec_plus_flg = 0;      /* RTC 1Hz ISR 置位，sec_plus 任务清除 */
 
 static int hex_char_to_int(char c)
 {
