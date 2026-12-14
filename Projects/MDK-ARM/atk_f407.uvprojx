@@ -336,7 +336,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F407xx</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\User;..\..\App;..\..\Drivers;..\..\Drivers\CMSIS\Device\ST\STM32F4xx\Include;..\..\Drivers\CMSIS\Include;..\..\Drivers\STM32F4xx_HAL_Driver\Inc;..\..\Middlewares;..\..\Middlewares\lwip\src\include;..\..\Middlewares\lwip\src\include\lwip;..\..\Middlewares\lwip\arch;..\..\Middlewares\lwip\lwip_app;..\..\Middlewares\lwip;..\..\Middlewares\FreeRTOS\include;..\..\Middlewares\FreeRTOS\portable\RVDS\ARM_CM4F;..\..\Drivers\BSP\GNSS</IncludePath>
+              <IncludePath>..\..\User;..\..\App;..\..\Drivers;..\..\Drivers\CMSIS\Device\ST\STM32F4xx\Include;..\..\Drivers\CMSIS\Include;..\..\Drivers\STM32F4xx_HAL_Driver\Inc;..\..\Middlewares;..\..\Middlewares\lwip\src\include;..\..\Middlewares\lwip\src\include\lwip;..\..\Middlewares\lwip\arch;..\..\Middlewares\lwip\lwip_app;..\..\Middlewares\lwip;..\..\Middlewares\FreeRTOS\include;..\..\Middlewares\FreeRTOS\portable\RVDS\ARM_CM4F;..\..\Drivers\BSP\GNSS;..\..\Drivers\BSP\WIFI</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -557,6 +557,21 @@
               <FileName>lcd_ui.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\App\lcd_ui.c</FilePath>
+            </File>
+            <File>
+              <FileName>wifi_at.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\App\wifi_at.c</FilePath>
+            </File>
+            <File>
+              <FileName>wifi_service.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\App\wifi_service.c</FilePath>
+            </File>
+            <File>
+              <FileName>uart_router.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\App\uart_router.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -853,6 +868,11 @@
               <FileName>gnss_port.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\Drivers\BSP\GNSS\gnss_port.c</FilePath>
+            </File>
+            <File>
+              <FileName>wifi_port.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\Drivers\BSP\WIFI\wifi_port.c</FilePath>
             </File>
             <File>
               <FileName>rtc.c</FileName>

@@ -36,10 +36,12 @@
 #include "main.h"
 #include "gnss_service.h"
 #include "gnss_port.h"
+#include "uart_router.h"
 #include "time_service.h"
 
 #include "lwip_comm.h"
 #include "ntp_server.h"
+#include "wifi_service.h"
 #include "lwipopts.h"
 
 #include "FreeRTOS.h"
@@ -79,6 +81,9 @@ void wdg_task(void *pvParameters);
 TaskHandle_t PPSTask_Handler;
 void pps_task(void *pvParameters);
 
+TaskHandle_t WIFITask_Handler;
+void wifi_service_task(void *pvParameters);
+
 QueueHandle_t g_display_queue;     /* 显示消息队列句柄 */
 
 /******************************************************************************************************/
@@ -115,7 +120,19 @@ void start_task(void *pvParameters)
     pvParameters = pvParameters;
     
     g_lwipdev.lwip_display_fn = lcd_ui_net_refresh;
-    
+
+    /* 阶段6：UART 角色自动识别——GNSS/AT 模块插在 USART3 或 USART6 任意一口都能工作。
+     * 先探测（~2-5s，结果缓存 BKP，之后 <1.2s），再启动路由任务开始分发字节。 */
+    lcd_ui_boot_step(25, "UART: detecting modules...");
+#if (APP_UART_AUTODETECT != 0U)
+    (void)uart_router_detect();
+#endif
+    uart_router_start();
+
+    /* 阶段7：日志控制台口自动选择——USART1 恒为基准口；USART3/USART6 中没有模块在位
+     * 且 RX 引脚被外部 USB-TTL 驱动的口，也镜像输出日志（插哪口都能看）。 */
+    uart_router_log_select();
+
 #if DIAG_BOOT
     log_printf("[BOOT] start_task entered, UI drawn\r\n");
 #endif
@@ -206,6 +223,14 @@ void start_task(void *pvParameters)
                 (void*          )NULL,
                 (UBaseType_t    )LWIP_DMEO_TASK_PRIO,
                 (TaskHandle_t*  )&LWIP_Task_Handler);
+
+	/* WiFi 授时任务：ESP-AT SoftAP + UDP 123（第二条授时通道） */
+    xTaskCreate((TaskFunction_t )wifi_service_task,
+                (const char*    )"wifi_task",
+                (uint16_t       )WIFI_TASK_STK_SIZE,
+                (void*          )NULL,
+                (UBaseType_t    )WIFI_TASK_PRIO,
+                (TaskHandle_t*  )&WIFITask_Handler);
 
 	/* key任务 */
     xTaskCreate((TaskFunction_t )key_task,

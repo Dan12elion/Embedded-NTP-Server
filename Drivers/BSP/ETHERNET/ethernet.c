@@ -35,18 +35,15 @@ void ethernet_set_mac(const uint8_t mac[6])
 uint8_t ethernet_init(void)
 {
     g_eth_handler.Instance = ETH;
-    /* 关闭 MAC 侧的“阻塞式自协商等待”。
-     * 原因：HAL_ETH_Init() 在自协商使能时会阻塞等待 PHY 链路（最长 5s），失败后
-     * 每次重试都会写 BMCR 软复位 PHY；而 PC 网卡在直连场景下链路重建较慢（实测
-     * 6~8s），于是形成“复位 PHY -> PC 尚未恢复 -> 超时 -> 再复位”的死循环，启动
-     * 卡在 Network: retrying。
-     * 这里改为：MAC 固定 100M 全双工，PHY 仍保持默认自协商（LAN8720 复位后默认
-     * 开启自协商，会与对端协商出 100M 全双工），链路状态由 lwip_link_thread 每
-     * 100ms 读 PHY_BSR 管理（link up/down 时启停 MAC 与 netif）。
-     * 如需恢复原行为，把下面一行改为 ETH_AUTONEGOTIATION_ENABLE 即可。 */
-    g_eth_handler.Init.AutoNegotiation = ETH_AUTONEGOTIATION_DISABLE;    /* 不自协商，链路由 PHY + 链路线程管理 */
-    g_eth_handler.Init.Speed = ETH_SPEED_100M;                          /* 速度100M,如果开启了自协商模式，此配置就无效 */
-    g_eth_handler.Init.DuplexMode = ETH_MODE_FULLDUPLEX;                /* 全双工模式，如果开启了自协商模式，此配置就无效 */
+        /* PHY 自协商（正式配置）。
+     * 说明：HAL_ETH_Init() 在自协商使能时会等待 PHY 链路（最长 5s）并读取协商结果，
+     *       由 HAL 把 MAC 的速度/双工设为与 PHY 一致；100M/10M、全/半双工自适应，
+     *       避免“MAC 固定 100M 而链路实际协商到 10M”造成的丢包。
+     * 若现场线缆质量差、自协商不稳定，可临时改为强制模式（AutoNegotiation=DISABLE，
+     * Speed/DuplexMode 手动指定），但必须保证对端（PC/交换机）配置一致。 */
+    g_eth_handler.Init.AutoNegotiation = ETH_AUTONEGOTIATION_ENABLE;    /* 自协商：MAC 速度/双工由 HAL 按协商结果设置 */
+    g_eth_handler.Init.Speed = ETH_SPEED_100M;                          /* 自协商模式下被 HAL 覆盖 */
+    g_eth_handler.Init.DuplexMode = ETH_MODE_FULLDUPLEX;                /* 自协商模式下被 HAL 覆盖 */
     g_eth_handler.Init.PhyAddress = ETHERNET_PHY_ADDRESS;               /* 以太网芯片的地址 */
     g_eth_handler.Init.MACAddr = s_eth_mac;                             /* MAC地址（默认值，可由上层 ethernet_set_mac() 覆盖） */
     g_eth_handler.Init.RxMode = ETH_RXINTERRUPT_MODE;                   /* 中断接收模式 */
@@ -61,7 +58,6 @@ uint8_t ethernet_init(void)
          * 协商。PHY 默认广告 10/100M 全双工+半双工，与常见对端协商结果为 100M
          * 全双工，与 MAC 的固定配置一致。
          * 注意：本函数返回时链路尚未建立，link 状态由 lwip_link_thread 轮询管理。 */
-        HAL_ETH_WritePHYRegister(&g_eth_handler, PHY_BCR, PHY_AUTONEGOTIATION);
         return 0;   /* 成功 */
     }
     else
