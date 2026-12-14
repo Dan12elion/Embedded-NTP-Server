@@ -168,14 +168,14 @@ WiFi 侧验证：手机连 `GNSS_NTP`（密码 `12345678`）后应拿到 `192.16
 
 | 项目 | 状态 | 说明 |
 | --- | --- | --- |
-| 源码编译 | ✅ 通过 | Rebuild **0 Error / 0 Warning**，96 个文件；2026-12-14 13:58 双出口+UART 自动识别版 Code=125,992 RO=14,080 RW=736 ZI=736,416，hex 394,359 B |
+| 源码编译 | ✅ 通过 | Rebuild **0 Error / 0 Warning**，96 个文件；2026-12-14 15:17 Top16 收尾版 Code=126,172 RO=14,080 RW=736 ZI=736,416，hex 394,854 B；内存预算脚本 PASS |
 | 架构分层 | ✅ 已完成 | 阶段 1~7：`App/` 层（app_main/app_config/time_service/gnss_service/ntp_server/lcd_ui/uart_router/wifi_at/wifi_service），BSP 只留硬件、`main.c` 四段式初始化；阶段 6/7 新增 UART 角色自动识别与日志自动选口；详见交接文档 §13.12/§13.13 |
 | 链接 | ✅ 通过 | `L6971E`（IRAM2/CCM scatter）已修复，`axf/hex/map` 正常生成 |
 | 烧录 | ✅ 通过 | ST-Link/V2 驱动已安装（`pnputil` 安装 `oem49.inf`），Keil 下载成功 |
 | 上板功能 | ✅ 部分通过 | 启动/LCD/以太网/NTP/WiFi SoftAP/UART 自动识别已验证；GNSS 室内仅 1 星未定位，待室外验证 `SYNCED` |
 | 网络与 NTP | ✅ 通过 | 独立网段静态 IP 192.168.7.10（`LWIP_DHCP=0`）；`ntp_query.py` 实测有应答（未接 GNSS 时为 stratum 16/INIT，属正常）；WiFi SoftAP `GNSS_NTP` 手机可连、UDP 123 已打开，NTP 端到端待客户端实测 |
 | 人机界面 | ✅ 已实现 | 480×800 仪表盘（NETWORK / TIME / GNSS+PPS / NTP CLIENT / RX），开机进度条（10%→100%）；`lcd_ui.c` 互斥串行化 |
-| 鲁棒性 | ✅ 已实现 | IWDG 2 s、栈溢出/堆失败钩子、HardFault 记录、线程安全日志/多口控制台、GNSS 周期重同步/守时状态机、UART 热切换；ETH 链路慢重建不再卡启动；堆 38 KB + lwIP 21 KB 已按 RAM 余量核算 |
+| 鲁棒性 | ✅ 已实现 | IWDG 2 s、栈溢出/堆失败钩子、HardFault 记录、线程安全日志/多口控制台、GNSS 周期重同步/守时状态机、UART 热切换；ETH 链路慢重建不再卡启动；启动联网/PHY/DHCP 均有超时与 FAULT 降级；堆 38 KB + lwIP 21 KB 已按 RAM 余量核算 |
 | 代码质量 | ✅ 已整理 | 编码统一 UTF-8（+CI）、死代码清理、文档同步 |
 | 上板联调 | ✅ 已修复 | `TIM2_IRQHandler` 缺失（启动死循环）、PPS 早使能、CH340 驱动、USART3 38400、状态机恢复迁移、直连 PC 启动卡 `Network: retrying` |
 | NTP 精度 | ⏳ 待实测 | 修复 P1-1 后预期毫秒级，需 `w32tm` / 抓包实测确认 |
@@ -187,6 +187,7 @@ WiFi 侧验证：手机连 `GNSS_NTP`（密码 `12345678`）后应拿到 `192.16
 - [项目总结](项目总结.md) —— 系统设计、模块详解、NTP 报文与时间换算、配置参数、内存布局
 - [工程评审与改进建议](工程评审与改进建议.md) —— 第三方视角评审、Top16 缺陷、重构与论文建议
 - [GNSS周期重同步设计](GNSS周期重同步设计.md) —— #11 状态机、step/slew 校时策略、测试计划与完成记录
+- [内存预算表](内存预算.md) —— Flash/SRAM 硬预算、当前构成与新增功能准则（`tools/check_memory_budget.py` 校验）
 - [交接文档](交接文档.md) —— 当前状态、编译修复清单、缺陷/风险清单、调试指南、待办路线图
 
 ## 版权与致谢
